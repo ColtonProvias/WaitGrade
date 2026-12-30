@@ -1727,4 +1727,143 @@ describe('changelog diff engine, XML feed, and CSV export', () => {
     expect(csv).toContain("'=SUM(1,2) Corridor");
     expect(csv).toContain('https://waitgrade.org/trip/ussfo-embr/usoak-12th');
   });
+
+  it('classifies corridor 24/7 gain and loss on the same base grade A', () => {
+    // Arrange
+    const prevIndex = makeBaseIndex({
+      wdDate: '2026-12-02',
+      satDate: '2026-12-05',
+      sunDate: '2026-12-06',
+    });
+    const nextIndex = makeBaseIndex({
+      wdDate: '2026-12-09',
+      satDate: '2026-12-12',
+      sunDate: '2026-12-13',
+    });
+    const tripKey = 'ussfo-embr__usoak-12th';
+    const prevTrips = new Map<string, TripSnapshot>([
+      [
+        tripKey,
+        makeTrip({
+          wdGrade: 'A',
+          is247Weekday: false,
+          wdHEff: 4.0,
+          weGrade: 'A',
+          is247Weekend: true,
+          weHEff: 4.0,
+        }),
+      ],
+    ]);
+    const nextTrips = new Map<string, TripSnapshot>([
+      [
+        tripKey,
+        makeTrip({
+          wdGrade: 'A',
+          is247Weekday: true,
+          wdHEff: 4.0,
+          weGrade: 'A',
+          is247Weekend: false,
+          weHEff: 4.0,
+        }),
+      ],
+    ]);
+
+    // Act
+    const res = computeChangelogDiff({
+      prevIndex,
+      nextIndex,
+      prevTrips,
+      nextTrips,
+      prevStations: new Map(),
+      nextStations: new Map(),
+      prevFeedRoutes: null,
+      nextFeedRoutes: null,
+      prevChangelog: null,
+      nowIso: '2026-12-10T09:00:00.000Z',
+    });
+    const changes = res.changelog.days[0]?.corridorChanges ?? [];
+
+    // Assert
+    expect(changes.find((c) => c.period === 'wd')).toMatchObject({
+      kind: 'grade-up',
+      before: 'A',
+      after: 'A',
+      after247: true,
+    });
+    expect(changes.find((c) => c.period === 'wd')?.before247).toBeUndefined();
+    expect(changes.find((c) => c.period === 'we')).toMatchObject({
+      kind: 'grade-down',
+      before: 'A',
+      before247: true,
+      after: 'A',
+    });
+    expect(changes.find((c) => c.period === 'we')?.after247).toBeUndefined();
+  });
+
+  it('classifies station 24/7 gain and loss on the same base grade A', () => {
+    // Arrange
+    const prevIndex = makeBaseIndex({
+      wdDate: '2026-12-02',
+      satDate: '2026-12-05',
+      sunDate: '2026-12-06',
+    });
+    const nextIndex = makeBaseIndex({
+      wdDate: '2026-12-09',
+      satDate: '2026-12-12',
+      sunDate: '2026-12-13',
+    });
+    const prevHub = makeStationHub({
+      wdGrade: 'A',
+      wdHEff: 4.0,
+      weGrade: 'A',
+      weHEff: 4.0,
+    });
+    const nextHub = makeStationHub({
+      wdGrade: 'A',
+      wdHEff: 4.0,
+      weGrade: 'A',
+      weHEff: 4.0,
+    });
+    const prevRegional = prevHub.bestByTier.Regional;
+    const nextRegional = nextHub.bestByTier.Regional;
+    if (prevRegional) {
+      prevRegional.wd247 = false;
+      prevRegional.we247 = true;
+    }
+    if (nextRegional) {
+      nextRegional.wd247 = true;
+      nextRegional.we247 = false;
+    }
+
+    // Act
+    const res = computeChangelogDiff({
+      prevIndex,
+      nextIndex,
+      prevTrips: new Map(),
+      nextTrips: new Map(),
+      prevStations: new Map([['usbrl-ctburlingame', prevHub]]),
+      nextStations: new Map([['usbrl-ctburlingame', nextHub]]),
+      prevFeedRoutes: null,
+      nextFeedRoutes: null,
+      prevChangelog: null,
+      nowIso: '2026-12-10T09:00:00.000Z',
+    });
+    const changes = res.changelog.days[0]?.stationChanges ?? [];
+
+    // Assert
+    expect(changes.find((c) => c.period === 'wd')).toMatchObject({
+      kind: 'grade-up',
+      before: 'A',
+      after: 'A',
+      after247: true,
+    });
+    expect(changes.find((c) => c.period === 'wd')?.before247).toBeUndefined();
+    expect(changes.find((c) => c.period === 'we')).toMatchObject({
+      kind: 'grade-down',
+      before: 'A',
+      before247: true,
+      after: 'A',
+    });
+    expect(changes.find((c) => c.period === 'we')?.after247).toBeUndefined();
+  });
 });

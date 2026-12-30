@@ -100,3 +100,77 @@ pub(crate) fn pick_median_grade_pair(
     let mid = (sorted.len() - 1) / 2;
     (sorted[mid].0, sorted[mid].1, sorted[mid].2)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cmp_grade_heff_worst_first_ranks_non_247_worse_than_247_for_same_letter() {
+        // Arrange
+        let non_247 = (DisplayGrade::A, false, Some(3.0));
+        let is_247 = (DisplayGrade::A, true, Some(3.5));
+
+        // Act
+        let cmp = cmp_grade_heff_worst_first(
+            non_247.0, non_247.1, non_247.2, is_247.0, is_247.1, is_247.2,
+        );
+
+        // Assert
+        assert_eq!(cmp, Ordering::Less);
+    }
+
+    #[test]
+    fn cmp_grade_heff_worst_first_treats_none_h_eff_as_worse_than_finite() {
+        // Arrange
+        let missing = (DisplayGrade::B, false, None);
+        let finite = (DisplayGrade::B, false, Some(12.0));
+
+        // Act
+        let cmp = cmp_grade_heff_worst_first(
+            missing.0, missing.1, missing.2, finite.0, finite.1, finite.2,
+        );
+
+        // Assert
+        assert_eq!(cmp, Ordering::Less);
+    }
+
+    #[test]
+    fn pick_median_grade_pair_handles_empty_and_all_dash() {
+        // Arrange
+        let all_dash = [
+            (DisplayGrade::Dash, false, None, "alpha"),
+            (DisplayGrade::Dash, false, None, "beta"),
+        ];
+
+        // Act
+        let empty_res = pick_median_grade_pair(&[]);
+        let dash_res = pick_median_grade_pair(&all_dash);
+
+        // Assert
+        assert_eq!(empty_res, (DisplayGrade::Dash, false, None));
+        assert_eq!(dash_res, (DisplayGrade::Dash, false, None));
+    }
+
+    #[test]
+    fn pick_median_grade_pair_breaks_ties_using_247_and_conservative_lower_middle() {
+        // Arrange
+        let even_247_vs_plain = [
+            (DisplayGrade::B, true, Some(5.0), "line-1"),
+            (DisplayGrade::B, false, Some(5.0), "line-2"),
+        ];
+        let odd_with_none = [
+            (DisplayGrade::A, true, Some(3.0), "line-a"),
+            (DisplayGrade::C, false, None, "line-c-missing"),
+            (DisplayGrade::C, false, Some(9.5), "line-c-finite"),
+        ];
+
+        // Act
+        let even_median = pick_median_grade_pair(&even_247_vs_plain);
+        let odd_median = pick_median_grade_pair(&odd_with_none);
+
+        // Assert
+        assert_eq!(even_median, (DisplayGrade::B, false, Some(5.0)));
+        assert_eq!(odd_median, (DisplayGrade::C, false, Some(9.5)));
+    }
+}

@@ -60,7 +60,7 @@
     "lint:data": "tsx scripts/check-tracked-data.ts",
     "lint:filenames": "tsx scripts/check-filenames.ts",
     "lint:units": "tsx scripts/check-unit-conventions.ts",
-    "lint:dup": "jscpd --min-tokens 70 --threshold 1.25 --ignore \"**/node_modules/**,**/dist/**,**/target/**,**/public/data/**,**/src/core/generated/**,**/src/core/wasm/**,**/tests/fixtures/**,**/*.lock,**/package-lock.json,**/*.snap,**/*.png,**/*.svg,**/*.bin,**/*.json,**/*.md,**/*.css,**/*.cue\" --reporters console src crates tools/gtfs-compiler/src scripts",
+    "lint:dup": "jscpd --min-tokens 70 --threshold 1.25 --ignore \"**/node_modules/**,**/dist/**,**/target/**,**/public/data/**,**/src/core/generated/**,**/src/core/wasm/**,**/tests/fixtures/**,**/*.test.ts,**/*.test.tsx,**/*.lock,**/package-lock.json,**/*.snap,**/*.png,**/*.svg,**/*.bin,**/*.json,**/*.md,**/*.css,**/*.cue\" --reporters console src crates tools/gtfs-compiler/src scripts",
     "lint:sizes:tighten": "tsx scripts/check-file-size-limits.ts --tighten",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

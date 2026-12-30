@@ -358,4 +358,122 @@ describe('scorecard rollups, sorting, and visible line stops', () => {
       'stop-0',
     ]);
   });
+
+  it('breaks best-hubs ties in sortAgencyLines by preferring hubsWd247', () => {
+    // Arrange
+    const plainA = makeLineSummary({
+      lineSlug: 'plain-a',
+      shortName: 'Plain A',
+      hubsWdGrade: 'A',
+      hubsWd247: false,
+      hubsWeGrade: 'A',
+      hubsWe247: false,
+      hubsWdHEff: 3.5,
+      hubsWeHEff: 3.5,
+    });
+    const allNightA = makeLineSummary({
+      lineSlug: 'all-night-a',
+      shortName: 'All-Night A',
+      hubsWdGrade: 'A',
+      hubsWd247: true,
+      hubsWeGrade: 'A',
+      hubsWe247: false,
+      hubsWdHEff: 3.5,
+      hubsWeHEff: 3.5,
+    });
+
+    // Act
+    const sorted = sortAgencyLines([plainA, allNightA], 'best-hubs');
+
+    // Assert
+    expect(sorted.map((line) => line.lineSlug)).toEqual([
+      'all-night-a',
+      'plain-a',
+    ]);
+  });
+
+  it('breaks worst-floor ties in sortAgencyLines by ranking non-24/7 below 24/7', () => {
+    // Arrange
+    const floor247 = makeLineSummary({
+      lineSlug: 'floor-247',
+      shortName: 'Floor 24/7',
+      floorWdGrade: 'B',
+      floorWd247: true,
+      floorWeGrade: 'B',
+      floorWe247: true,
+    });
+    const floorDayOnly = makeLineSummary({
+      lineSlug: 'floor-day',
+      shortName: 'Floor Day',
+      floorWdGrade: 'B',
+      floorWd247: false,
+      floorWeGrade: 'B',
+      floorWe247: false,
+    });
+
+    // Act
+    const sorted = sortAgencyLines([floor247, floorDayOnly], 'worst-floor');
+
+    // Assert
+    expect(sorted.map((line) => line.lineSlug)).toEqual([
+      'floor-day',
+      'floor-247',
+    ]);
+  });
+
+  it('prefers wd247 when ranking tied topHubs in buildLocationScorecard', () => {
+    // Arrange
+    const stations: LocationScorecardStation[] = [
+      {
+        code: 'PLN',
+        slug: 'plain-hub',
+        name: 'Plain Hub',
+        wdGrade: 'A',
+        wd247: false,
+        weGrade: 'A',
+        we247: false,
+        weekdayTrips: 200,
+        destinationCount: 10,
+        services: ['BART'],
+      },
+      {
+        code: 'ANL',
+        slug: 'all-night-hub',
+        name: 'All-Night Hub',
+        wdGrade: 'A',
+        wd247: true,
+        weGrade: 'A',
+        we247: false,
+        weekdayTrips: 200,
+        destinationCount: 10,
+        services: ['BART'],
+      },
+      {
+        code: 'FL1',
+        slug: 'filler-1',
+        name: 'Filler 1',
+        wdGrade: 'C',
+        weGrade: 'C',
+        weekdayTrips: 100,
+        destinationCount: 5,
+        services: ['BART'],
+      },
+      {
+        code: 'FL2',
+        slug: 'filler-2',
+        name: 'Filler 2',
+        wdGrade: 'C',
+        weGrade: 'C',
+        weekdayTrips: 100,
+        destinationCount: 5,
+        services: ['BART'],
+      },
+    ];
+
+    // Act
+    const scorecard = buildLocationScorecard('Oakland', stations);
+
+    // Assert
+    expect(scorecard.topHubs[0]?.slug).toBe('all-night-hub');
+  });
 });

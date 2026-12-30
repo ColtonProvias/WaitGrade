@@ -157,7 +157,7 @@ export default [
     },
   })),
   {
-    files: ['tests/**/*.{ts,tsx,mjs}'],
+    files: ['tests/**/*.{ts,tsx,mjs}', '**/*.test.{ts,tsx}'],
     rules: {'max-lines': 'off'},
   },
   {
@@ -175,7 +175,7 @@ export default [
     },
   },
   {
-    files: ['tests/**/*.{ts,tsx}'],
+    files: ['tests/**/*.{ts,tsx}', '**/*.test.{ts,tsx}'],
     rules: {
       'no-restricted-syntax': [
         'error',
@@ -186,6 +186,7 @@ export default [
   },
   {
     files: ['src/**/*.{ts,tsx}', 'scripts/**/*.ts'],
+    ignores: ['**/*.test.{ts,tsx}'],
     rules: {
       'no-restricted-syntax': [
         'error',
@@ -207,7 +208,7 @@ export default [
   },
   {
     files: ['src/**/*.{ts,tsx}', 'scripts/**/*.ts'],
-    ignores: ['src/env.d.ts'],
+    ignores: ['src/env.d.ts', '**/*.test.{ts,tsx}'],
     plugins: {jsdoc},
     rules: {
       'jsdoc/require-jsdoc': [
@@ -302,6 +303,7 @@ export default [
   // Pure domain logic: no runtime, storage, HTTP, UI, or browser globals.
   {
     files: ['src/core/**/*.{ts,tsx}'],
+    ignores: ['**/*.test.{ts,tsx}'],
     rules: {
       'no-restricted-imports': [
         'error',
@@ -357,6 +359,7 @@ export default [
   // Design system primitives (node:zlib stays allowed for og-canvas.ts).
   {
     files: ['src/design-system/**/*.{ts,tsx}'],
+    ignores: ['**/*.test.{ts,tsx}'],
     rules: {
       'no-restricted-imports': [
         'error',
@@ -386,6 +389,7 @@ export default [
   // Data/storage layer: cannot depend upward on HTTP, design system, or UI layers.
   {
     files: ['src/data/**/*.{ts,tsx}'],
+    ignores: ['**/*.test.{ts,tsx}'],
     rules: {
       'no-restricted-imports': [
         'error',
@@ -410,6 +414,7 @@ export default [
   // HTTP response/header helpers: no direct Cloudflare bindings or UI layers.
   {
     files: ['src/http/**/*.{ts,tsx}'],
+    ignores: ['**/*.test.{ts,tsx}'],
     rules: {
       'no-restricted-imports': [
         'error',
@@ -440,6 +445,7 @@ export default [
   // R2, or server modules. (.astro components render on the server and are exempt.)
   {
     files: ['src/islands/**/*.{ts,tsx}', 'src/components/**/*.{ts,tsx}'],
+    ignores: ['**/*.test.{ts,tsx}'],
     rules: {
       'no-restricted-imports': [
         'error',

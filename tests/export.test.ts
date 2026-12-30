@@ -7,6 +7,7 @@ import {
   buildStationBoardCsv,
   buildStationDirectoryCsv,
   escapeCsvCell,
+  formatGradeFilenamePart,
 } from '../src/core/export.js';
 import type {
   AgencyReportSnapshot,
@@ -355,4 +356,20 @@ describe('CSV and embed export helpers', () => {
     expect(lineRows[2]).toContain('https://waitgrade.org/station/ussfo-bway');
     expect(lineRows[2]).toContain(',—,,F,34.9,');
   });
+
+  it.each<[string, boolean, string]>([
+    ['A', true, 'A-247'],
+    ['A', false, 'A'],
+    ['—', false, 'none'],
+    ['—', true, 'none'],
+  ])(
+    'formats grade filename part for (%s, is247=%s) as %s',
+    (grade, is247, expected) => {
+      // Act
+      const result = formatGradeFilenamePart(grade, is247);
+
+      // Assert
+      expect(result).toBe(expected);
+    },
+  );
 });

@@ -8,7 +8,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 
-const EXCLUDED_SUFFIXES = ['.md', '_test.sh', '.test.ts', '.test.tsx'];
+const EXCLUDED_SUFFIXES = [
+  '.md',
+  '_test.sh',
+  '.test.ts',
+  '.test.tsx',
+  '.spec.ts',
+  '.spec.tsx',
+];
 const PROD_EXCLUDED_PREFIXES = [
   'tests/',
   'docs/',

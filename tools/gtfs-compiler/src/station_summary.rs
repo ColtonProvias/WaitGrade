@@ -111,3 +111,145 @@ pub(crate) fn pick_summary_metrics_from_best_by_tier(
 
     StationSummaryMetrics::default()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use waitgrade_core::types::{DistanceTier, ModeCode};
+
+    fn winner(
+        destination: &str,
+        wd: (DisplayGrade, bool, Option<f64>),
+        we: (DisplayGrade, bool, Option<f64>),
+    ) -> TierWinner {
+        TierWinner {
+            route: "Test".to_string(),
+            destination: destination.to_string(),
+            mode: ModeCode::Rail,
+            wd_grade: wd.0,
+            wd_247: wd.1,
+            wd_h_eff: wd.2,
+            we_grade: we.0,
+            we_247: we.1,
+            we_h_eff: we.2,
+        }
+    }
+
+    fn dest_row(
+        dest_slug: &str,
+        wd: (DisplayGrade, bool, Option<f64>),
+        we: (DisplayGrade, bool, Option<f64>),
+    ) -> StationDestinationRow {
+        StationDestinationRow {
+            dest_slug: dest_slug.to_string(),
+            dest_name: dest_slug.to_string(),
+            distance_km: 10.0,
+            tier: DistanceTier::Urban,
+            dur_min: Some(15),
+            operator: "Test".to_string(),
+            operator_slug: "test".to_string(),
+            mode: ModeCode::Metro,
+            route_label: None,
+            note: None,
+            wd_grade: wd.0,
+            wd_247: wd.1,
+            wd_h_eff: wd.2,
+            we_grade: we.0,
+            we_247: we.1,
+            we_h_eff: we.2,
+            sat_h_eff: we.2,
+            sun_h_eff: we.2,
+            wd_count: 10,
+            we_count: 10,
+            is_part_week: false,
+            direct_wd_grade: None,
+            direct_wd_247: false,
+            direct_wd_h_eff: None,
+            direct_we_grade: None,
+            direct_we_247: false,
+        }
+    }
+
+    #[test]
+    fn prefers_247_tier_winner_over_non_247_of_same_grade() {
+        // Arrange
+        let best = BestByTier {
+            urban: Some(winner(
+                "Plain A",
+                (DisplayGrade::A, false, Some(3.0)),
+                (DisplayGrade::B, false, Some(6.0)),
+            )),
+            regional: Some(winner(
+                "All-Day A",
+                (DisplayGrade::A, true, Some(3.8)),
+                (DisplayGrade::B, true, Some(6.5)),
+            )),
+            inter_city: None,
+            long_distance: None,
+        };
+
+        // Act
+        let m = pick_summary_metrics_from_best_by_tier(&best, &[]);
+
+        // Assert
+        assert_eq!(m.wd_grade, Some(DisplayGrade::A));
+        assert!(m.wd_247);
+        assert_eq!(m.we_grade, Some(DisplayGrade::B));
+        assert!(m.we_247);
+        assert_eq!(m.wd_h_eff, Some(3.8));
+        assert_eq!(m.we_h_eff, Some(6.5));
+    }
+
+    #[test]
+    fn falls_back_to_destination_rows_and_prefers_non_dash_and_we_247_tiebreak() {
+        // Arrange
+        let rows = vec![
+            dest_row(
+                "weekend-only",
+                (DisplayGrade::Dash, false, None),
+                (DisplayGrade::A, true, Some(3.0)),
+            ),
+            dest_row(
+                "plain-b",
+                (DisplayGrade::B, false, Some(6.0)),
+                (DisplayGrade::C, false, Some(9.0)),
+            ),
+            dest_row(
+                "247-we-b",
+                (DisplayGrade::B, false, Some(6.0)),
+                (DisplayGrade::C, true, Some(9.5)),
+            ),
+        ];
+
+        // Act
+        let m = pick_summary_metrics_from_best_by_tier(&BestByTier::default(), &rows);
+
+        // Assert
+        assert_eq!(m.wd_grade, Some(DisplayGrade::B));
+        assert!(!m.wd_247);
+        assert_eq!(m.we_grade, Some(DisplayGrade::C));
+        assert!(m.we_247);
+        assert_eq!(m.we_h_eff, Some(9.5));
+    }
+
+    #[test]
+    fn returns_default_for_empty_and_preserves_dash_when_all_rows_are_dash() {
+        // Arrange
+        let all_dash = vec![dest_row(
+            "inactive",
+            (DisplayGrade::Dash, false, None),
+            (DisplayGrade::Dash, false, None),
+        )];
+
+        // Act
+        let empty = pick_summary_metrics_from_best_by_tier(&BestByTier::default(), &[]);
+        let dash = pick_summary_metrics_from_best_by_tier(&BestByTier::default(), &all_dash);
+
+        // Assert
+        assert_eq!(empty, StationSummaryMetrics::default());
+        assert_eq!(dash.wd_grade, Some(DisplayGrade::Dash));
+        assert!(!dash.wd_247);
+        assert_eq!(dash.we_grade, Some(DisplayGrade::Dash));
+        assert!(!dash.we_247);
+    }
+}

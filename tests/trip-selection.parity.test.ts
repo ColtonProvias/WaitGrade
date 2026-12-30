@@ -175,4 +175,46 @@ describe('trip selection parity with waitgrade-core', () => {
       ).toBe(expected);
     }
   });
+
+  it('prefers 24/7 weekday service over non-24/7 when base grade A ties', () => {
+    // Arrange
+    const incumbent = makeTripSelectionSnapshot({
+      directWdGrade: 'A',
+      directWdHEff: 3.5,
+      directWeGrade: 'A',
+      directWeHEff: 3.5,
+      wdGrade: 'A',
+      wdHEff: 3.5,
+      weGrade: 'A',
+      weHEff: 3.5,
+      wd247: false,
+      we247: false,
+      wdCountRaw: 120,
+      satCountRaw: 90,
+      sunCountRaw: 90,
+      usesTransfers: false,
+    });
+    const candidate = makeTripSelectionSnapshot({
+      directWdGrade: 'A',
+      directWdHEff: 3.5,
+      directWeGrade: 'A',
+      directWeHEff: 3.5,
+      wdGrade: 'A',
+      wdHEff: 3.5,
+      weGrade: 'A',
+      weHEff: 3.5,
+      wd247: true,
+      we247: false,
+      wdCountRaw: 120,
+      satCountRaw: 90,
+      sunCountRaw: 90,
+      usesTransfers: false,
+    });
+
+    // Act
+    const result = isBetterTripCandidate(candidate, incumbent);
+
+    // Assert
+    expect(result).toBe(true);
+  });
 });

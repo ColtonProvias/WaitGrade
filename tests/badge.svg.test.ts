@@ -1,5 +1,5 @@
 import {describe, expect, it, vi} from 'vitest';
-import {normGrade} from '../src/core/tiers.js';
+import {normGrade, shouldCondenseDaily} from '../src/core/tiers.js';
 import {renderBadgeHtml, renderBadgeSvg} from '../src/design-system/badge.js';
 import {
   classifyScheduleTicks,
@@ -189,12 +189,18 @@ describe('WaitGrade SVG badge & schedule bar generator (ADR 0014)', () => {
     expect(normGrade(null)).toBe('—');
   });
 
-  it('renders semantic span HTML badges, 1C-Underline for 24/7, and stack_right sublabels', async () => {
+  it('renders semantic span HTML badges for non-24/7 grades', () => {
+    // Act
     const html = renderBadgeHtml({wd: 'A', we: 'B'});
+
+    // Assert
     expect(html.startsWith('<span ')).toBe(true);
     expect(html).not.toContain('<div');
     expect(html).toContain('aria-label="WaitGrade Weekday A, Weekend B"');
+  });
 
+  it('renders HTML badges with 1C-Underline and 24/7 aria-label without star glyphs', () => {
+    // Act
     const html247 = renderBadgeHtml({
       wd: 'A',
       we: 'F',
@@ -203,60 +209,102 @@ describe('WaitGrade SVG badge & schedule bar generator (ADR 0014)', () => {
       wdSub: 'every ~4m',
       weSub: 'hourly',
     });
+
+    // Assert
     expect(html247).toContain(
       'aria-label="WaitGrade Weekday A 24/7 (every ~4m), Weekend F 24/7 (hourly)"',
     );
     expect(html247).not.toContain('★');
+  });
 
+  it('renders SVG badges with 24/7 title and stack_right sublabels', () => {
+    // Act
     const svg247 = renderBadgeSvg({
       wd: 'A',
       we: 'F',
       wd247: true,
       we247: true,
+      lockup: 'stack_right',
+      size: 'standard',
       wdSub: 'every ~4m',
       weSub: 'hourly',
     });
+
+    // Assert
     assertValidSvg(svg247);
     expect(svg247).toContain(
       '<title>WaitGrade Weekday A 24/7 (every ~4m), Weekend F 24/7 (hourly)</title>',
     );
+    expect(svg247).toContain('every ~4m');
+    expect(svg247).toContain('hourly');
+  });
 
+  it('serves /badge/custom.svg with 24/7 metadata when wd_247=1 is passed', async () => {
+    // Arrange
     const url247 = new URL(
       'https://waitgrade.org/badge/custom.svg?wd=A&we=B&wd_247=1',
     );
+
+    // Act
     const res247 = await getCustomBadge({
       request: new Request(url247),
       url: url247,
     } as Parameters<typeof getCustomBadge>[0]);
     const svgQuery247 = await res247.text();
+
+    // Assert
     assertValidSvg(svgQuery247);
     expect(svgQuery247).toContain(
       '<title>WaitGrade Weekday A 24/7, Weekend B</title>',
     );
-    expect(svgQuery247).toContain('24/7');
+  });
 
+  it('falls back to No service on /badge/custom.svg when ?wd=A★ is passed', async () => {
+    // Arrange
     const urlStar = new URL(
       'https://waitgrade.org/badge/custom.svg?wd=A%E2%98%85&we=B',
     );
+
+    // Act
     const resStar = await getCustomBadge({
       request: new Request(urlStar),
       url: urlStar,
     } as Parameters<typeof getCustomBadge>[0]);
     const svgStar = await resStar.text();
+
+    // Assert
     assertValidSvg(svgStar);
     expect(svgStar).toContain('No service');
+  });
 
-    const svgStack = renderBadgeSvg({
-      wd: 'A',
-      we: 'B',
-      lockup: 'stack_right',
-      size: 'standard',
-      wdSub: 'every ~8m',
-      weSub: 'every ~12m',
-    });
-    assertValidSvg(svgStack);
-    expect(svgStack).toContain('every ~8m');
-    expect(svgStack).toContain('every ~12m');
+  it.each<[string, boolean, boolean]>([
+    ['?wd_247=1&we_247=1', true, true],
+    ['?wd_247=true&we_247=YES', true, true],
+    ['?wd_247=0&we_247=false', false, false],
+    ['', false, false],
+  ])(
+    'parses wd_247/we_247 query params for %s',
+    (query, expectedWd247, expectedWe247) => {
+      // Arrange
+      const url = new URL(`https://waitgrade.org/badge/custom.svg${query}`);
+
+      // Act
+      const parsed = parseBadgeQuery(url);
+
+      // Assert
+      expect(parsed.wd247).toBe(expectedWd247);
+      expect(parsed.we247).toBe(expectedWe247);
+    },
+  );
+
+  it('does not condense daily badges when wd247 and we247 differ', () => {
+    // Act
+    const wdOnly = shouldCondenseDaily('A', 'A', true, false);
+    const weOnly = shouldCondenseDaily('A', 'A', false, true);
+
+    // Assert
+    expect(wdOnly).toBe(false);
+    expect(weOnly).toBe(false);
   });
 
   it('caps wd_sub and we_sub at 24 characters and strips illegal XML 1.0 control characters', () => {

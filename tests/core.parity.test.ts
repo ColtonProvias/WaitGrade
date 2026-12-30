@@ -435,7 +435,8 @@ describe.skipIf(!IS_LIVE_MODE || !existsSync(join(DATA_V1_ROOT, 'index.json')))(
 );
 
 describe('Wave 1 core parity & grading math', () => {
-  it('requires both Saturday and Sunday to be 24/7 before setting is247Weekend', () => {
+  it('keeps is247Weekend false when only Saturday is 24/7', () => {
+    // Arrange
     const satDeps = Array.from({length: 12}, (_, k) => k * 30);
     for (let m = 370; m < 1440; m += 10) {
       satDeps.push(m);
@@ -446,27 +447,41 @@ describe('Wave 1 core parity & grading math', () => {
     }
     const sat = computeHEff(satDeps, 20, 'Regional');
     const sun = computeHEff(sunDeps, 20, 'Regional');
-    expect(sat.is247).toBe(true);
-    expect(sat.displayGrade).toMatch(/^[A-F]$/);
-    expect(sun.is247).toBe(false);
-
     const wkMixed = pickWorseDay(sat, sun);
+
+    // Act
     const summary = formatWeekendGrade(
       wkMixed.grade,
       sat.is247,
       sun.is247,
       wkMixed.countRaw,
     );
+
+    // Assert
+    expect(sat.is247).toBe(true);
+    expect(sun.is247).toBe(false);
     expect(summary.is247Weekend).toBe(false);
     expect(summary.displayGrade).toMatch(/^[A-F]$/);
+  });
 
+  it('sets is247Weekend true when both Saturday and Sunday are 24/7', () => {
+    // Arrange
+    const satDeps = Array.from({length: 12}, (_, k) => k * 30);
+    for (let m = 370; m < 1440; m += 10) {
+      satDeps.push(m);
+    }
+    const sat = computeHEff(satDeps, 20, 'Regional');
     const wkBoth = pickWorseDay(sat, sat);
+
+    // Act
     const both247 = formatWeekendGrade(
       wkBoth.grade,
       sat.is247,
       sat.is247,
       wkBoth.countRaw,
     );
+
+    // Assert
     expect(both247.is247Weekend).toBe(true);
     expect(both247.displayGrade).toMatch(/^[A-F]$/);
   });
