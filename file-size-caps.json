@@ -2,7 +2,6 @@
   "eslint": {
     "scripts/changelog-diff.ts": 1450,
     "scripts/refresh-feeds.ts": 674,
-    "src/core/export.ts": 600,
     "src/core/grade-explain.ts": 964,
     "src/core/types.ts": 550,
     "src/data/edge.ts": 522,
