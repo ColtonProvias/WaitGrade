@@ -37,8 +37,9 @@ mod assemble_agencies;
 
 use self::assemble_agencies::{build_agency_outputs, load_feed_state_map};
 use crate::assemble_regions::{
-    apply_station_overrides, register_regional_crosswalks, resolve_missing_crosswalk_cities,
-    resolve_station_overrides, resolve_trip_endpoint_idx, RegionalRegistryState,
+    apply_station_overrides, coalesce_auto_station, register_regional_crosswalks,
+    resolve_missing_crosswalk_cities, resolve_station_overrides, resolve_trip_endpoint_idx,
+    RegionalRegistryState,
 };
 use crate::assemble_transfers::{
     build_transfer_graph, partition_transfer_graph_by_region, ShardTripCountIndex,
@@ -1441,6 +1442,11 @@ fn run_compile_staged(
                 &claimed_station_ids,
             );
             claimed_station_ids.insert(canonical_id.clone());
+            // Pre-compiled `--from-shards` stops can share an existing canonical station UUID.
+            if let Some(&idx) = idx_by_id.get(&canonical_id) {
+                coalesce_auto_station(&mut registry[idx], cfg, &st.id, &mut feed_stop_to_slug);
+                continue;
+            }
             let code = entity_registry.display_code_for_station(&canonical_id);
 
             let mut feed_stops = BTreeMap::new();

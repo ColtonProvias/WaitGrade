@@ -456,3 +456,113 @@ fn ttc_rotated_stop_ids_preserve_canonical_uuids_and_append_aliases() {
 
     let _ = fs::remove_dir_all(&tmp);
 }
+
+#[test]
+fn from_shards_coalesces_stops_sharing_registry_station_id() {
+    let tmp = std::env::temp_dir().join(format!(
+        "waitgrade_reg_coalesce_{}_{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    let shards_dir = tmp.join("shards");
+    let out_dir = tmp.join("out");
+    let reg_bin = tmp.join("registry.capnp.bin");
+    fs::create_dir_all(&shards_dir).unwrap();
+
+    let japan = RegionId::parse("japan").unwrap();
+    let mut seed_reg = EntityRegistry::new();
+    let shared_id = seed_reg.resolve_or_mint_crosswalk_station(
+        "JPTYO-DMN",
+        "Daimon",
+        japan.clone(),
+        &[
+            ("toei-rail".to_string(), "109".to_string()),
+            ("toei-rail".to_string(), "421".to_string()),
+        ],
+        &[],
+        Some("daimon"),
+    );
+    seed_reg.save_capnp_atomic(&reg_bin).unwrap();
+
+    let shard = make_shard_with_stop_volumes(
+        "toei-rail",
+        "Toei Subway & Rail",
+        vec![
+            ("109", "Daimon A", 35.6565, 139.7548),
+            ("421", "Daimon B", 35.6568, 139.7550),
+            ("110", "Shimbashi", 35.6662, 139.7586),
+        ],
+        &[(0, 2, 10), (1, 2, 8)],
+    );
+    fs::write(
+        shards_dir.join("toei-rail.schedule.capnp.bin"),
+        write_shard_capnp(&shard).unwrap(),
+    )
+    .unwrap();
+
+    let mut region_meta = IndexMap::new();
+    region_meta.insert(
+        japan.clone(),
+        RegionMetaConfig {
+            label: "Japan".to_string(),
+            country: "JP".to_string(),
+            order: 0,
+        },
+    );
+    let mut city_locode_map = IndexMap::new();
+    city_locode_map.insert("Tokyo, Japan".to_string(), "JPTYO".to_string());
+
+    let cfg = LoadedDataConfig {
+        target_date: "2026-12-09".to_string(),
+        region_meta,
+        city_locode_map,
+        city_rollup_rules: Default::default(),
+        country_fallback_cities: Vec::new(),
+        feeds: vec![make_test_feed_cfg(
+            "toei-rail",
+            "Toei Subway & Rail",
+            japan,
+            "Tokyo, Japan",
+        )],
+        regions: Vec::new(),
+        transfers: Vec::new(),
+        agencies: Vec::new(),
+    };
+
+    run_compile_with_registry(
+        &cfg,
+        CompileInput::FromShards(&shards_dir),
+        &out_dir,
+        "2026-12-09",
+        None,
+        None,
+        CompileRegistryOptions {
+            registry_bin: Some(&reg_bin),
+            update_registry: true,
+            ..CompileRegistryOptions::default()
+        },
+    )
+    .expect("from-shards compile must coalesce stops sharing a canonical station ID");
+
+    let idx: Value =
+        serde_json::from_slice(&fs::read(out_dir.join("index.json")).unwrap()).unwrap();
+    let matching: Vec<&Value> = idx["stations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|st| st["slug"].as_str() == Some(shared_id.as_str()))
+        .collect();
+    assert_eq!(matching.len(), 1);
+    let feed_stops: Vec<&str> = matching[0]["feedStops"]["toei-rail"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap())
+        .collect();
+    assert_eq!(feed_stops, vec!["109", "421"]);
+
+    let _ = fs::remove_dir_all(&tmp);
+}
