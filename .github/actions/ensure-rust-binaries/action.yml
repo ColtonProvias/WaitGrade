@@ -1,0 +1,75 @@
+name: Ensure Rust binaries
+description: Caches and conditionally builds gtfs-compiler (release-cli) and waitgrade-wasm.
+
+inputs:
+  build-compiler:
+    description: Whether to restore/build target/release-cli/gtfs-compiler
+    required: false
+    default: 'true'
+  build-wasm:
+    description: Whether to restore/build src/core/wasm/waitgrade_wasm.wasm
+    required: false
+    default: 'true'
+  install-cue:
+    description: Whether to install CUE even on binary cache hits
+    required: false
+    default: 'false'
+  install-capnp:
+    description: Whether to install Cap'n Proto ('true', 'false', or 'auto' on binary cache miss)
+    required: false
+    default: 'auto'
+  shared-key:
+    description: Shared key for Swatinem/rust-cache
+    required: false
+    default: 'rust-binaries'
+
+runs:
+  using: composite
+  steps:
+    - name: Cache pre-built gtfs-compiler binary
+      if: inputs.build-compiler == 'true'
+      id: compiler_cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: target/release-cli/gtfs-compiler
+        key: gtfs-compiler-cli-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'rust-toolchain.toml', 'schemas/**', 'crates/waitgrade-core/**', 'tools/gtfs-compiler/**') }}
+
+    - name: Cache pre-built waitgrade-wasm binary
+      if: inputs.build-wasm == 'true'
+      id: wasm_cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: src/core/wasm/waitgrade_wasm.wasm
+        key: waitgrade-wasm-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'rust-toolchain.toml', 'schemas/**', 'crates/**', 'scripts/build-wasm.sh') }}
+
+    - name: Setup CUE and Cap'n Proto
+      if: inputs.install-cue == 'true' || inputs.install-capnp == 'true' || (inputs.build-compiler == 'true' && steps.compiler_cache.outputs.cache-hit != 'true') || (inputs.build-wasm == 'true' && steps.wasm_cache.outputs.cache-hit != 'true')
+      uses: ./.github/actions/setup-cue-capnp
+      with:
+        install-capnp: ${{ (inputs.install-capnp == 'true' || (inputs.install-capnp != 'false' && ((inputs.build-compiler == 'true' && steps.compiler_cache.outputs.cache-hit != 'true') || (inputs.build-wasm == 'true' && steps.wasm_cache.outputs.cache-hit != 'true')))) && 'true' || 'false' }}
+
+    - name: Setup Rust toolchain (cache miss)
+      if: (inputs.build-compiler == 'true' && steps.compiler_cache.outputs.cache-hit != 'true') || (inputs.build-wasm == 'true' && steps.wasm_cache.outputs.cache-hit != 'true')
+      uses: ./.github/actions/setup-rust
+      with:
+        toolchain: '1.100.0'
+        targets: ${{ (inputs.build-wasm == 'true' && steps.wasm_cache.outputs.cache-hit != 'true') && 'wasm32-unknown-unknown' || '' }}
+        shared-key: ${{ inputs.shared-key }}
+        cache-on-failure: 'false'
+
+    - name: Build gtfs-compiler CLI binary (compiler cache miss)
+      if: inputs.build-compiler == 'true' && steps.compiler_cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: cargo build --profile release-cli --manifest-path Cargo.toml -p gtfs-compiler --bin gtfs-compiler
+
+    - name: Build waitgrade-wasm binary (WASM cache miss)
+      if: inputs.build-wasm == 'true' && steps.wasm_cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: npm run build:wasm
+
+    - name: Ensure gtfs-compiler binary is executable
+      if: inputs.build-compiler == 'true'
+      shell: bash
+      run: |
+        chmod +x target/release-cli/gtfs-compiler
+        test -x target/release-cli/gtfs-compiler

@@ -13,7 +13,9 @@ err() {
 main() {
   local compiler="${GTFS_COMPILER:-${WAITGRADE_GTFS_COMPILER:-}}"
   if [[ -z "${compiler}" ]]; then
-    if [[ -x "target/release/gtfs-compiler" ]]; then
+    if [[ -x "target/release-cli/gtfs-compiler" ]]; then
+      compiler="target/release-cli/gtfs-compiler"
+    elif [[ -x "target/release/gtfs-compiler" ]]; then
       compiler="target/release/gtfs-compiler"
     elif [[ -x "target/debug/gtfs-compiler" ]]; then
       compiler="target/debug/gtfs-compiler"
