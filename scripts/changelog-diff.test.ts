@@ -724,8 +724,9 @@ describe('changelog diff engine, XML feed, and CSV export', () => {
 
   it('attributes spec version bump over upstream zip edits', () => {
     const [major, minor] = SPEC_VERSION.split('.').map(Number);
-    const prevSpec =
-      minor > 0 ? `${major}.${minor - 1}` : `${Math.max(0, major - 1)}.0`;
+    const prevSpec = (
+      minor > 0 ? `${major}.${minor - 1}` : `${Math.max(0, major - 1)}.0`
+    ) as FeedStateFile['specVersion'];
     const trigger = detectChangelogTrigger({
       prevFeedState: {
         specVersion: prevSpec,

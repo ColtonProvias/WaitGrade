@@ -25,8 +25,8 @@ import type {
 } from './types.js';
 import {WasmShardEvaluator, normalizeStopIdList} from './wasm-evaluator.js';
 
-const REPO_ROOT = resolve(import.meta.dirname, '..');
-const FIXTURES_DIR = join(REPO_ROOT, 'tests', 'fixtures');
+const REPO_ROOT = resolve(import.meta.dirname, '../..');
+const FIXTURES_DIR = join(REPO_ROOT, 'testing', 'fixtures');
 const WASM_PATH = join(REPO_ROOT, 'src', 'core', 'wasm', 'waitgrade_wasm.wasm');
 const DATA_V1_ROOT = join(REPO_ROOT, 'public', 'data', 'v1');
 const SYNTHETIC_SHARD_PATH =
