@@ -113,6 +113,8 @@ describe('TripLookup', () => {
   });
 
   it('rejects the same station as origin and destination', async () => {
+    // A guard for preset stations: choosing the destination's station as the
+    // origin clears the destination instead (see the next test).
     const user = userEvent.setup();
     renderLookup({initialOrigin: 'ussfo-embr', initialDest: 'ussfo-embr'});
 
@@ -124,6 +126,20 @@ describe('TripLookup', () => {
       ),
     ).toBeTruthy();
     expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('clears the destination when its station is chosen as the origin', async () => {
+    const user = userEvent.setup();
+    renderLookup({initialDest: 'ussfo-daly'});
+    await user.type(field('From station'), 'Daly City');
+
+    await user.click(screen.getByRole('option', {name: /^Daly City/}));
+
+    expect(field('To station')).toHaveProperty('value', '');
+    expect(screen.getByRole('button', {name: 'Check'})).toHaveProperty(
+      'disabled',
+      true,
+    );
   });
 
   it('asks for a matching origin when none matches', async () => {
