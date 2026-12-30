@@ -3,7 +3,7 @@
  * @fileoverview Behavior tests for the BadgePlayground island.
  */
 
-import {cleanup, render, screen} from '@testing-library/preact';
+import {cleanup, render, screen, within} from '@testing-library/preact';
 import userEvent from '@testing-library/user-event';
 import {afterEach, describe, expect, it} from 'vitest';
 import {BadgePlayground} from '../src/islands/BadgePlayground.js';
@@ -22,12 +22,8 @@ function caption(): string {
   return screen.getByText(/underline = 24\/7 service/).textContent ?? '';
 }
 
-function sizeOption(value: string): Element {
-  const option = select('SIZE').querySelector(`option[value="${value}"]`);
-  if (!option) {
-    throw new Error(`no ${value} size option`);
-  }
-  return option;
+function sizeOption(name: RegExp): HTMLElement {
+  return within(select('SIZE')).getByRole('option', {name});
 }
 
 describe('BadgePlayground', () => {
@@ -77,15 +73,15 @@ describe('BadgePlayground', () => {
   it('limits sizes to what each lockup supports', async () => {
     const user = userEvent.setup();
     render(<BadgePlayground />);
-    expect(sizeOption('hero').hasAttribute('disabled')).toBe(true);
+    expect(sizeOption(/^Hero/).hasAttribute('disabled')).toBe(true);
     await user.selectOptions(select('SIZE'), 'micro');
     expect(badgeParams().get('size')).toBe('micro');
 
     // Bottom Bar has no micro size, so it falls back to compact.
     await user.selectOptions(select('LOCKUP PLACEMENT'), 'bottom');
     expect(badgeParams().get('size')).toBe('compact');
-    expect(sizeOption('micro').hasAttribute('disabled')).toBe(true);
-    expect(sizeOption('hero').hasAttribute('disabled')).toBe(false);
+    expect(sizeOption(/^Micro/).hasAttribute('disabled')).toBe(true);
+    expect(sizeOption(/^Hero/).hasAttribute('disabled')).toBe(false);
     await user.selectOptions(select('SIZE'), 'hero');
     expect(badgeParams().get('size')).toBe('hero');
 
