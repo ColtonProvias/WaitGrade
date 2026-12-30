@@ -117,7 +117,46 @@ jobs:
           restore-keys: |
             v1-snapshots-
 
-      - name: Pull SHA-256 verified snapshots & compile Cap'n Proto v2 shards
+      - name: Restore cached geo gazetteer & WOF boundaries
+        if: github.event_name != 'pull_request'
+        id: geo_cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .cache/geo/places.tsv
+            .cache/geo/admin-boundaries.json
+          key: geo-cache-${{ runner.os }}-${{ hashFiles('config/geo/curated-places.cue', 'config/config.cue', 'scripts/build-geo-gazetteer.ts', 'scripts/geo/**') }}
+
+      - name: Pull SHA-256 verified baseline snapshots
+        if: github.event_name != 'pull_request'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          LIVE_MANIFEST_DATA_URL: ${{ steps.live_manifest.outputs.data_url }}
+        run: npm run pull:baseline -- --data-url "${LIVE_MANIFEST_DATA_URL}"
+
+      - name: Ensure geo gazetteer & WOF boundaries
+        if: github.event_name != 'pull_request'
+        env:
+          WAITGRADE_GTFS_COMPILER: ${{ github.workspace }}/target/release/gtfs-compiler
+          GEO_CACHE_HIT: ${{ steps.geo_cache.outputs.cache-hit }}
+        run: |
+          if [ "${GEO_CACHE_HIT}" != "true" ] || [ ! -s .cache/geo/places.tsv ] || [ ! -s .cache/geo/admin-boundaries.json ]; then
+            npm run build:geo
+          fi
+
+      - name: Save geo gazetteer & WOF boundaries cache
+        if: github.event_name != 'pull_request' && steps.geo_cache.outputs.cache-hit != 'true' && hashFiles('.cache/geo/places.tsv') != '' && hashFiles('.cache/geo/admin-boundaries.json') != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .cache/geo/places.tsv
+            .cache/geo/admin-boundaries.json
+          key: geo-cache-${{ runner.os }}-${{ hashFiles('config/geo/curated-places.cue', 'config/config.cue', 'scripts/build-geo-gazetteer.ts', 'scripts/geo/**') }}
+
+      - name: Compile Cap'n Proto v2 shards & validate publish dry-run
         if: github.event_name != 'pull_request'
         env:
           WAITGRADE_GTFS_COMPILER: ${{ github.workspace }}/target/release/gtfs-compiler
@@ -126,9 +165,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          LIVE_MANIFEST_DATA_URL: ${{ steps.live_manifest.outputs.data_url }}
         run: |
-          npm run pull:baseline -- --data-url "${LIVE_MANIFEST_DATA_URL}"
           npm run refresh:gtfs -- --only-missing
           npm run compile:shards
           npm run build:fixtures -- --shard-only
@@ -190,6 +227,18 @@ jobs:
             .cache/synthetic-gtfs/exported-config.json
             .cache/synthetic-gtfs/places.tsv
             .cache/synthetic-gtfs/admin-boundaries.json
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Upload live geo gazetteer & WOF boundaries
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: geo-cache
+          path: |
+            .cache/geo/places.tsv
+            .cache/geo/admin-boundaries.json
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
@@ -301,6 +350,13 @@ jobs:
         with:
           name: synthetic-config
           path: .cache/synthetic-gtfs
+
+      - name: Download live geo gazetteer & WOF boundaries
+        if: github.event_name != 'pull_request'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: geo-cache
+          path: .cache/geo
 
       - name: Setup CUE and Cap'n Proto
         uses: ./.github/actions/setup-cue-capnp

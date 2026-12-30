@@ -13,7 +13,8 @@ use crate::config::{
     TripEndpoint,
 };
 use crate::crosswalk_match::{
-    resolve_crosswalk_across_feeds, resolve_crosswalk_feed_stops, FeedStopIndex,
+    resolve_crosswalk_across_feeds, resolve_crosswalk_feed_stops, FeedStopIndex, StopSelector,
+    NAME_SELECTOR_PREFIX,
 };
 use crate::registry::{AliasNamespace, EntityKind, EntityRegistry};
 
@@ -236,12 +237,23 @@ pub(crate) fn resolve_missing_crosswalk_cities(
     }
 }
 
+/// Resolved regional `stationOverrides` plus selector-to-stop mappings for `FromShards` fallback.
+struct ResolvedStationOverrides<'a> {
+    by_feed_stop: HashMap<(String, String), &'a StationOverrideConfig>,
+    stop_ids_by_selector: HashMap<(String, String), Vec<String>>,
+}
+
 /// Resolves all regional `stationOverrides` stop selectors against loaded feed stop indices.
-pub(crate) fn resolve_station_overrides<'a>(
+///
+/// On precompiled shards (`--from-shards`), pass 1 may already have rewritten `stop.name` from
+/// the raw GTFS name to `ov.name`; when a `name:` selector misses on a precompiled shard, fall
+/// back to matching `name:<ov.name>` so re-assembly stays idempotent and warning-free.
+fn resolve_station_overrides<'a>(
     config: &'a LoadedDataConfig,
     stop_indices_by_feed: &HashMap<String, FeedStopIndex>,
-) -> HashMap<(String, String), &'a StationOverrideConfig> {
-    let mut resolved = HashMap::new();
+) -> ResolvedStationOverrides<'a> {
+    let mut by_feed_stop = HashMap::new();
+    let mut stop_ids_by_selector = HashMap::new();
     for reg in &config.regions {
         let Some(by_feed) = reg.station_overrides.as_ref() else {
             continue;
@@ -252,24 +264,69 @@ pub(crate) fn resolve_station_overrides<'a>(
             };
             for (selector, ov) in by_stop {
                 let raw = FeedStopValue::One(selector.clone());
-                let outcome =
+                let mut outcome =
                     resolve_crosswalk_feed_stops(stop_idx, feed_id, "stationOverrides", &raw);
+                if outcome.stop_ids.is_empty() && stop_idx.is_precompiled_shard() {
+                    if let (StopSelector::ExactName(raw_name), Some(override_name)) = (
+                        StopSelector::parse(selector),
+                        ov.name.as_deref().map(str::trim).filter(|s| !s.is_empty()),
+                    ) {
+                        if override_name != raw_name {
+                            let fallback_raw = FeedStopValue::One(format!(
+                                "{NAME_SELECTOR_PREFIX}{override_name}"
+                            ));
+                            let fallback = resolve_crosswalk_feed_stops(
+                                stop_idx,
+                                feed_id,
+                                "stationOverrides",
+                                &fallback_raw,
+                            );
+                            if !fallback.stop_ids.is_empty() {
+                                outcome = fallback;
+                            }
+                        }
+                    }
+                }
                 for w in outcome.warnings {
                     eprintln!("{w}");
                 }
+                if !outcome.stop_ids.is_empty() {
+                    stop_ids_by_selector.insert(
+                        (feed_id.clone(), selector.clone()),
+                        outcome.stop_ids.clone(),
+                    );
+                }
                 for sid in outcome.stop_ids {
-                    resolved.insert((feed_id.clone(), sid), ov);
+                    by_feed_stop.insert((feed_id.clone(), sid), ov);
                 }
             }
         }
     }
-    resolved
+    ResolvedStationOverrides {
+        by_feed_stop,
+        stop_ids_by_selector,
+    }
 }
 
-/// Applies resolved `stationOverrides` metadata (`name`, `subtitle`, `isFeatured`) to matching registry entries.
-pub(crate) fn apply_station_overrides(
+/// Resolves regional `stationOverrides`, applies them to `registry`, registers overridden
+/// display name slugs in `entity_registry`, and returns selector-to-stop mappings for `FromShards`.
+pub(crate) fn resolve_and_apply_station_overrides(
+    config: &LoadedDataConfig,
+    stop_indices_by_feed: &HashMap<String, FeedStopIndex>,
+    registry: &mut [RegistryEntry],
+    entity_registry: &mut EntityRegistry,
+) -> HashMap<(String, String), Vec<String>> {
+    let resolved = resolve_station_overrides(config, stop_indices_by_feed);
+    apply_station_overrides(registry, &resolved.by_feed_stop, entity_registry);
+    resolved.stop_ids_by_selector
+}
+
+/// Applies resolved `stationOverrides` metadata (`name`, `subtitle`, `isFeatured`) to matching
+/// registry entries and registers the overridden display name slug in `entity_registry`.
+fn apply_station_overrides(
     registry: &mut [RegistryEntry],
     overrides: &HashMap<(String, String), &StationOverrideConfig>,
+    entity_registry: &mut EntityRegistry,
 ) {
     if overrides.is_empty() {
         return;
@@ -284,6 +341,10 @@ pub(crate) fn apply_station_overrides(
         };
         if let Some(name) = ov.name.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
             entry.name = name.to_string();
+            let ns = slugify_station_name(name);
+            if !ns.is_empty() {
+                entity_registry.add_alias_if_available(&entry.slug, AliasNamespace::NameSlug, &ns);
+            }
         }
         if let Some(is_featured) = ov.is_featured {
             entry.is_featured = is_featured;
@@ -306,6 +367,7 @@ pub(crate) fn resolve_trip_endpoint_idx(
     idx_by_id: &HashMap<String, usize>,
     stop_indices_by_feed: &HashMap<String, FeedStopIndex>,
     feed_stop_to_slug: &HashMap<String, String>,
+    override_selector_stops: &HashMap<(String, String), Vec<String>>,
 ) -> Option<usize> {
     match endpoint {
         TripEndpoint::Code(code) => entity_registry
@@ -315,7 +377,16 @@ pub(crate) fn resolve_trip_endpoint_idx(
             let stop_idx = stop_indices_by_feed.get(feed.as_str())?;
             let raw = FeedStopValue::One(stop.clone());
             let outcome = resolve_crosswalk_feed_stops(stop_idx, feed, "tripEndpoint", &raw);
-            outcome.stop_ids.iter().find_map(|sid| {
+            let stop_ids: &[String] = if !outcome.stop_ids.is_empty() {
+                &outcome.stop_ids
+            } else if stop_idx.is_precompiled_shard() {
+                override_selector_stops
+                    .get(&(feed.clone(), stop.clone()))
+                    .map_or(&[], Vec::as_slice)
+            } else {
+                &[]
+            };
+            stop_ids.iter().find_map(|sid| {
                 let key = format!("{feed}:{sid}");
                 feed_stop_to_slug
                     .get(&key)

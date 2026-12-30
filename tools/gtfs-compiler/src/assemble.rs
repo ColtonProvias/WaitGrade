@@ -37,9 +37,8 @@ mod assemble_agencies;
 
 use self::assemble_agencies::{build_agency_outputs, load_feed_state_map};
 use crate::assemble_regions::{
-    apply_station_overrides, coalesce_auto_station, register_regional_crosswalks,
-    resolve_missing_crosswalk_cities, resolve_station_overrides, resolve_trip_endpoint_idx,
-    RegionalRegistryState,
+    coalesce_auto_station, register_regional_crosswalks, resolve_and_apply_station_overrides,
+    resolve_missing_crosswalk_cities, resolve_trip_endpoint_idx, RegionalRegistryState,
 };
 use crate::assemble_transfers::{
     build_transfer_graph, partition_transfer_graph_by_region, ShardTripCountIndex,
@@ -1337,7 +1336,7 @@ fn run_compile_staged(
         }
     }
     for cfg in &config.feeds {
-        let Some(lk) = cfg.stop_cities.as_ref().map(StopCityLookup::from_map) else {
+        let Some(lk) = StopCityLookup::for_feed(cfg, &config.regions) else {
             continue;
         };
         let sx = cfg.strip_name_suffixes.as_deref().unwrap_or(&[]);
@@ -1401,7 +1400,7 @@ fn run_compile_staged(
             .map(|st| st.id.clone())
             .collect();
 
-        let stop_city_lookup = cfg.stop_cities.as_ref().map(StopCityLookup::from_map);
+        let stop_city_lookup = StopCityLookup::for_feed(cfg, &config.regions);
         for st in stop_list {
             if st.total_count == 0 {
                 continue;
@@ -1490,14 +1489,18 @@ fn run_compile_staged(
     crate::cross_feed_dedup::deduplicate_cross_feed_rail_stations(
         &mut registry,
         explicit_station_count,
-        &config.feeds,
+        config,
         &stop_coords,
         &mut feed_stop_to_slug,
         &mut entity_registry,
         &mut idx_by_id,
     );
-    let station_overrides = resolve_station_overrides(config, &stop_indices_by_feed);
-    apply_station_overrides(&mut registry, &station_overrides);
+    let override_selector_stops = resolve_and_apply_station_overrides(
+        config,
+        &stop_indices_by_feed,
+        &mut registry,
+        &mut entity_registry,
+    );
     let (entity_index_locations, entity_index_location_aliases) =
         crate::location_registry::assign_location_ids_to_stations(
             &mut registry,
@@ -1861,12 +1864,11 @@ fn run_compile_staged(
     }
 
     // G. Featured Trips IN PARALLEL + Curated HSR + Curated Stations + Comparisons
-    let mut flat_trip_specs = Vec::new();
-    for reg in &config.regions {
-        for item in &reg.featured_trips {
-            flat_trip_specs.push((&reg.region, item));
-        }
-    }
+    let flat_trip_specs: Vec<_> = config
+        .regions
+        .iter()
+        .flat_map(|r| r.featured_trips.iter().map(move |t| (&r.region, t)))
+        .collect();
 
     enum TripEvalOutcome {
         Ok {
@@ -1886,13 +1888,13 @@ fn run_compile_staged(
             &idx_by_id,
             &stop_indices_by_feed,
             &feed_stop_to_slug,
+            &override_selector_stops,
         )
     };
     let gtfs_trip_outcomes: Vec<TripEvalOutcome> = flat_trip_specs
         .par_iter()
         .map(|&(region, item)| {
-            let origin_ep = item.origin();
-            let dest_ep = item.dest();
+            let (origin_ep, dest_ep) = (item.origin(), item.dest());
             let (Some(o_idx), Some(d_idx)) = (
                 resolve_endpoint_idx(origin_ep),
                 resolve_endpoint_idx(dest_ep),

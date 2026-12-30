@@ -156,11 +156,13 @@ fn exported_config_loads_and_validates() {
     let cfg = export_cue_config(&root);
     if env::var("WAITGRADE_SNAPSHOT_MODE").as_deref() == Ok("synthetic") {
         assert!(cfg.feeds.len() >= 3);
+        assert!(cfg.agencies.len() >= 3);
         assert!(!cfg.regions.is_empty());
         assert!(!cfg.transfers.is_empty());
         return;
     }
     assert_eq!(cfg.feeds.len(), 53);
+    assert_eq!(cfg.agencies.len(), 46);
     assert_eq!(cfg.regions.len(), 15);
     assert!(cfg.transfers.len() >= 8);
     assert!(cfg.feeds.iter().any(|f| f.id == "caltrain"));
@@ -591,12 +593,22 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
         root.join(".cache/geo/places.tsv")
     };
     let places_opt = places_tsv.is_file().then_some(places_tsv.as_path());
+    let synth_boundaries = root.join(".cache/synthetic-gtfs/admin-boundaries.json");
+    let boundaries_json = if synthetic && synth_boundaries.is_file() {
+        synth_boundaries
+    } else {
+        root.join(".cache/geo/admin-boundaries.json")
+    };
+    let boundaries_opt = boundaries_json
+        .is_file()
+        .then_some(boundaries_json.as_path());
     let baseline_reg_bin = baseline_dir.join("registry.capnp.bin");
     let reg_opts = CompileRegistryOptions {
         registry_bin: baseline_reg_bin
             .is_file()
             .then_some(baseline_reg_bin.as_path()),
         update_registry: false,
+        boundaries_path: boundaries_opt,
         ..CompileRegistryOptions::default()
     };
     let tmp_root = temp_base_dir(&root);
@@ -663,7 +675,7 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
     let ei_lines = ei_val["lines"].as_object().expect("lines");
     assert_eq!(
         ei_agencies.len(),
-        if synthetic { config.feeds.len() } else { 53 }
+        if synthetic { config.agencies.len() } else { 46 }
     );
     assert!(!ei_lines.is_empty());
     for agency_uuid in ei_agencies.keys() {
@@ -923,13 +935,15 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
         .collect();
     assert_eq!(
         agency_report_keys.len(),
-        if synthetic { config.feeds.len() } else { 53 },
-        "expected per-agency report JSON count to match config (zero curated)"
+        if synthetic { config.agencies.len() } else { 46 },
+        "expected per-agency report JSON count to match consolidated agencies (zero curated)"
     );
+    let mut feeds_by_agency = BTreeMap::<String, Vec<&Value>>::new();
     for f in feeds_arr {
         let fid = f["id"].as_str().expect("feed id");
         let eid = f["entityId"].as_str().expect("feed entityId");
         assert!(waitgrade_core::entity_id::is_canonical_entity_id(eid));
+        feeds_by_agency.entry(eid.to_string()).or_default().push(f);
         let ag_rel = format!("agencies/{eid}.json");
         let ag_bytes = map_a
             .get(&ag_rel)
@@ -941,14 +955,14 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
         );
         let ag_val: Value =
             serde_json::from_slice(ag_bytes).unwrap_or_else(|e| panic!("parse {ag_rel}: {e}"));
-        assert_eq!(ag_val["feedId"], fid);
-        assert_eq!(
-            f["stationCount"], ag_val["stationCount"],
-            "{fid} stationCount mismatch between agencies.json and {ag_rel}"
-        );
-        assert_eq!(
-            f["gradeDistribution"], ag_val["stationDistribution"],
-            "{fid} gradeDistribution mismatch between agencies.json and {ag_rel}"
+        let report_feed_ids: Vec<&str> = ag_val["feedIds"]
+            .as_array()
+            .map(|arr| arr.iter().filter_map(Value::as_str).collect())
+            .filter(|v: &Vec<&str>| !v.is_empty())
+            .unwrap_or_else(|| ag_val["feedId"].as_str().into_iter().collect());
+        assert!(
+            report_feed_ids.contains(&fid),
+            "{ag_rel} feedIds {report_feed_ids:?} must include {fid}"
         );
         if matches!(fid, "caltrain" | "ace-rail" | "vre" | "amtrak") {
             let dist = &ag_val["stationDistribution"];
@@ -983,6 +997,34 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
                 .is_some_and(waitgrade_core::entity_id::is_canonical_entity_id));
             assert!(l.get("hubsWdGrade").is_some());
             assert!(l.get("floorWdGrade").is_some());
+        }
+    }
+    assert_eq!(feeds_by_agency.len(), agency_report_keys.len());
+    for (eid, group_feeds) in &feeds_by_agency {
+        let ag_rel = format!("agencies/{eid}.json");
+        let ag_val: Value = serde_json::from_slice(&map_a[&ag_rel])
+            .unwrap_or_else(|e| panic!("parse {ag_rel}: {e}"));
+        let expected_stations: u64 = group_feeds
+            .iter()
+            .map(|f| f["stationCount"].as_u64().expect("stationCount"))
+            .sum();
+        assert_eq!(
+            expected_stations,
+            ag_val["stationCount"].as_u64().expect("ag stationCount"),
+            "{ag_rel} stationCount mismatch against summed agencies.json feeds"
+        );
+        for grade_key in ["A", "B", "C", "D", "F", "dash"] {
+            let expected_bucket: u64 = group_feeds
+                .iter()
+                .map(|f| f["gradeDistribution"][grade_key].as_u64().unwrap_or(0))
+                .sum();
+            assert_eq!(
+                expected_bucket,
+                ag_val["stationDistribution"][grade_key]
+                    .as_u64()
+                    .unwrap_or(0),
+                "{ag_rel} stationDistribution.{grade_key} mismatch against summed agencies.json feeds"
+            );
         }
     }
     if !synthetic {

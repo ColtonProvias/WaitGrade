@@ -90,6 +90,10 @@ describe('print stylesheet invariants (#196)', () => {
     expect(printBlock).not.toMatch(/@page\s*\{/);
     expect(printBlock).not.toContain('body.page-trip');
 
+    const htmlTripRule = extractBlock(printBlock, 'html:has(.page-trip) {');
+    expect(htmlTripRule).toContain('font-size: 8.5px;');
+    expect(htmlTripRule).toContain('line-height: 1.18;');
+
     const pageTripRule = extractBlock(printBlock, '.page-trip {');
     expect(pageTripRule).toContain('font-size: 8.5px;');
     expect(pageTripRule).toContain('line-height: 1.18;');

@@ -38,6 +38,7 @@
     "refresh:gtfs": "tsx scripts/refresh-feeds.ts",
     "publish:r2": "tsx scripts/publish-r2.ts",
     "pull:data": "tsx scripts/pull-data.ts",
+    "build:geo": "tsx scripts/build-geo-gazetteer.ts",
     "build:fixtures": "tsx scripts/build-synthetic-fixtures.ts",
     "purge:cache": "tsx scripts/purge-cache.ts",
     "verify:e2e": "python3 tests/e2e/verify_site.py",

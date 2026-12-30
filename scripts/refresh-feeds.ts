@@ -18,6 +18,7 @@ import {
   type FeedStateFile,
   serializeFeedStateJson,
 } from './feed-state.js';
+import {resolveGeoCacheArgs} from './geo/geo-cache-args.js';
 import {
   DEFAULT_DATA_V1_DIR,
   R2_BUCKET_NAME,
@@ -589,9 +590,6 @@ async function main(): Promise<void> {
   console.log(
     `[refresh-gtfs] Assembling staged snapshots into v1.next/ (${changedFeeds.length} changed feed(s): ${changedFeeds.join(', ') || 'forced'})...`,
   );
-  const geoCacheDir = join(REPO_ROOT, '.cache', 'geo');
-  const placesPath = join(geoCacheDir, 'places.tsv');
-  const boundariesPath = join(geoCacheDir, 'admin-boundaries.json');
   const assembleArgs = [
     'assemble',
     '--config',
@@ -605,13 +603,13 @@ async function main(): Promise<void> {
     '--feed-state',
     localStatePath,
     '--auto-date',
+    ...resolveGeoCacheArgs({
+      geoCacheDir: join(REPO_ROOT, '.cache', 'geo'),
+      requireFiles:
+        process.env.WAITGRADE_SNAPSHOT_MODE !== 'synthetic' &&
+        !args.has('--allow-missing-geo'),
+    }),
   ];
-  if (existsSync(placesPath)) {
-    assembleArgs.push('--places', placesPath);
-  }
-  if (existsSync(boundariesPath)) {
-    assembleArgs.push('--boundaries', boundariesPath);
-  }
   execFileSync(compilerBin, assembleArgs, {cwd: REPO_ROOT, stdio: 'inherit'});
   timings.assembleMs = Date.now() - assembleStart;
 

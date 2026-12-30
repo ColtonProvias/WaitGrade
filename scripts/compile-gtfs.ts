@@ -1,7 +1,8 @@
 import {execFileSync} from 'node:child_process';
-import {existsSync, mkdirSync, writeFileSync} from 'node:fs';
+import {mkdirSync, writeFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {ensureBaselineChangelog} from './changelog-diff.js';
+import {resolveGeoCacheArgs} from './geo/geo-cache-args.js';
 import {
   DEFAULT_DATA_V1_DIR,
   REPO_ROOT,
@@ -56,15 +57,16 @@ function main(): void {
   }
   compilerArgs.push('--out', outRoot);
 
-  const geoCacheDir = join(REPO_ROOT, '.cache', 'geo');
-  const placesPath = join(geoCacheDir, 'places.tsv');
-  if (existsSync(placesPath)) {
-    compilerArgs.push('--places', placesPath);
-  }
-  const boundariesPath = join(geoCacheDir, 'admin-boundaries.json');
-  if (existsSync(boundariesPath)) {
-    compilerArgs.push('--boundaries', boundariesPath);
-  }
+  const requireGeo =
+    !explicitCfg &&
+    process.env.WAITGRADE_SNAPSHOT_MODE !== 'synthetic' &&
+    !argv.includes('--allow-missing-geo');
+  compilerArgs.push(
+    ...resolveGeoCacheArgs({
+      geoCacheDir: join(REPO_ROOT, '.cache', 'geo'),
+      requireFiles: requireGeo,
+    }),
+  );
 
   const cliTargetDate = takeArg(argv, '--target-date')?.trim();
   const envTargetDate = process.env.WAITGRADE_TARGET_DATE?.trim();
