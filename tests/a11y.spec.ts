@@ -189,5 +189,95 @@ for (const scheme of COLOR_SCHEMES) {
         `explore sort + filter dropdown [${scheme}]`,
       );
     });
+
+    test(`layout: spec responsive table, overflow, code wrapping, and zero-JS (${scheme})`, async ({
+      page,
+    }, testInfo) => {
+      await openAndSettle(page, '/spec', scheme);
+      expect(await page.locator('script').count()).toBe(0);
+
+      if (testInfo.project.name === 'desktop-1440') {
+        const tableMetrics = await page.evaluate(() => {
+          const wrap = document.querySelector('.spec-table-wrap');
+          if (!wrap) {
+            return null;
+          }
+          return {
+            scrollWidth: wrap.scrollWidth,
+            clientWidth: wrap.clientWidth,
+          };
+        });
+        expect(
+          tableMetrics,
+          'Expected .spec-table-wrap on /spec',
+        ).not.toBeNull();
+        if (!tableMetrics) {
+          return;
+        }
+        expect(tableMetrics.scrollWidth).toBeLessThanOrEqual(
+          tableMetrics.clientWidth,
+        );
+        return;
+      }
+
+      for (const viewport of [
+        {width: 390, height: 844},
+        {width: 320, height: 568},
+      ]) {
+        await page.setViewportSize(viewport);
+        const layout = await page.evaluate(() => {
+          const doc = document.documentElement;
+          // Allow 0.5px tolerance for fractional subpixel rounding.
+          const codeOverflows = Array.from(
+            document.querySelectorAll('.spec-section code'),
+          )
+            .map((code) => {
+              const section = code.closest('.spec-section');
+              if (!section) {
+                return 0;
+              }
+              return (
+                code.getBoundingClientRect().right -
+                section.getBoundingClientRect().right
+              );
+            })
+            .filter((overflow) => overflow > 0.5);
+          const mathOverflows = Array.from(
+            document.querySelectorAll('.spec-math-block'),
+          )
+            .map((block) => {
+              const section = block.closest('.spec-section');
+              if (!section) {
+                return 0;
+              }
+              return (
+                block.getBoundingClientRect().right -
+                section.getBoundingClientRect().right
+              );
+            })
+            .filter((overflow) => overflow > 0.5);
+          return {
+            docScrollWidth: doc.scrollWidth,
+            docClientWidth: doc.clientWidth,
+            codeOverflows,
+            mathOverflows,
+            scriptCount: document.querySelectorAll('script').length,
+          };
+        });
+        expect(
+          layout.docScrollWidth,
+          `Horizontal overflow on /spec (${scheme}, ${viewport.width}px)`,
+        ).toBeLessThanOrEqual(layout.docClientWidth);
+        expect(
+          layout.codeOverflows,
+          `Inline <code> overflow on /spec (${scheme}, ${viewport.width}px)`,
+        ).toEqual([]);
+        expect(
+          layout.mathOverflows,
+          `.spec-math-block overflow on /spec (${scheme}, ${viewport.width}px)`,
+        ).toEqual([]);
+        expect(layout.scriptCount).toBe(0);
+      }
+    });
   });
 }

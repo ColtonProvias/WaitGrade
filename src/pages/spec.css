@@ -1,7 +1,32 @@
 /* Co-located editorial styles for /spec (KaTeX CSS is imported only in spec.astro) */
 
 .spec-page {
+  --spec-scroll-scrim: color-mix(
+    in sRGB,
+    var(--color-base-content) 16%,
+    transparent
+  );
+
+  min-width: 0;
   padding: 28px 24px 56px;
+}
+
+[data-theme='dark'] .spec-page {
+  --spec-scroll-scrim: color-mix(
+    in sRGB,
+    var(--color-base-content) 24%,
+    transparent
+  );
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .spec-page {
+    --spec-scroll-scrim: color-mix(
+      in sRGB,
+      var(--color-base-content) 24%,
+      transparent
+    );
+  }
 }
 
 .spec-inner {
@@ -9,7 +34,9 @@
   flex-direction: column;
   gap: 28px;
   margin: 0 auto;
-  max-width: 68ch;
+
+  /* Fits all 7 tier-table columns on desktop without horizontal scroll. */
+  max-width: 760px;
   min-width: 0;
   width: 100%;
 }
@@ -18,6 +45,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-width: 0;
 }
 
 .spec-kicker {
@@ -52,6 +80,11 @@
   padding-top: 22px;
 }
 
+.spec-section code,
+.spec-bib a {
+  overflow-wrap: anywhere;
+}
+
 .spec-h2 {
   color: var(--ink-strong);
   font-size: 1.25rem;
@@ -64,6 +97,7 @@
   color: var(--ink-body);
   font-size: 0.9375rem;
   line-height: 1.6;
+  min-width: 0;
 }
 
 .spec-equations {
@@ -81,7 +115,24 @@
 }
 
 .spec-math-block {
-  background: var(--bg-subtle);
+  background-attachment: local, local, scroll, scroll;
+  background-color: var(--bg-subtle);
+  background-image:
+    linear-gradient(to right, var(--bg-subtle), var(--bg-subtle)),
+    linear-gradient(to left, var(--bg-subtle), var(--bg-subtle)),
+    linear-gradient(to right, var(--spec-scroll-scrim), transparent),
+    linear-gradient(to left, var(--spec-scroll-scrim), transparent);
+  background-position:
+    left center,
+    right center,
+    left center,
+    right center;
+  background-repeat: no-repeat;
+  background-size:
+    24px 100%,
+    24px 100%,
+    14px 100%,
+    14px 100%;
   border: 1px solid var(--border-light);
   border-radius: var(--radius-box);
   color: var(--ink-strong);
@@ -90,6 +141,15 @@
   overflow: auto hidden;
   -webkit-overflow-scrolling: touch;
   padding: 12px 16px;
+  scrollbar-color: var(--border-control) transparent;
+  scrollbar-width: thin;
+}
+
+.spec-math-block .katex-display {
+  margin: 0;
+
+  /* Prevents equation collapse inside the horizontal scroll container. */
+  min-width: max-content;
 }
 
 .spec-list {
@@ -100,6 +160,7 @@
   gap: 8px;
   line-height: 1.55;
   list-style: disc;
+  min-width: 0;
   padding-left: 20px;
 }
 
@@ -111,7 +172,13 @@
   gap: 8px;
   line-height: 1.55;
   list-style: decimal;
+  min-width: 0;
   padding-left: 20px;
+}
+
+.spec-list li,
+.spec-bib li {
+  min-width: 0;
 }
 
 .spec-nowrap {
@@ -120,11 +187,12 @@
 
 .spec-table-wrap {
   background-attachment: local, local, scroll, scroll;
+  background-color: var(--bg-page);
   background-image:
     linear-gradient(to right, var(--bg-page), var(--bg-page)),
     linear-gradient(to left, var(--bg-page), var(--bg-page)),
-    linear-gradient(to right, rgb(0 0 0 / 12%), transparent),
-    linear-gradient(to left, rgb(0 0 0 / 12%), transparent);
+    linear-gradient(to right, var(--spec-scroll-scrim), transparent),
+    linear-gradient(to left, var(--spec-scroll-scrim), transparent);
   background-position:
     left center,
     right center,
@@ -132,16 +200,17 @@
     right center;
   background-repeat: no-repeat;
   background-size:
-    20px 100%,
-    20px 100%,
-    10px 100%,
-    10px 100%;
+    24px 100%,
+    24px 100%,
+    14px 100%,
+    14px 100%;
   border: 1px solid var(--border-light);
   border-radius: var(--radius-box);
   max-width: 100%;
   min-width: 0;
   -webkit-overflow-scrolling: touch;
   overflow-x: auto;
+  scrollbar-color: var(--border-control) transparent;
   scrollbar-width: thin;
 }
 
@@ -155,7 +224,6 @@
 .spec-table td {
   border-bottom: 1px solid var(--border-light);
   overflow-wrap: normal;
-  padding: 9px 12px;
   text-align: right;
   vertical-align: middle;
   white-space: nowrap;
@@ -199,7 +267,14 @@
   font-variant-numeric: tabular-nums;
 }
 
-@media (max-width: 640px) {
+@media (min-width: 769px) {
+  .spec-table th,
+  .spec-table td {
+    padding: 9px 10px;
+  }
+}
+
+@media (max-width: 768px) {
   .spec-page {
     padding: 18px 16px 40px;
   }
@@ -207,9 +282,11 @@
   .spec-math-block {
     padding: 10px 12px;
   }
-}
 
-@media (max-width: 480px) {
+  .spec-math-block .katex {
+    font-size: 0.9em;
+  }
+
   .spec-table th,
   .spec-table td {
     font-size: 0.72rem;
