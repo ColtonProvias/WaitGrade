@@ -1,4 +1,5 @@
 import {describe, expect, it} from 'vitest';
+import {MINUTES_PER_DAY} from '../src/core/constants.js';
 import type {
   DisplayGrade,
   GradeLetter,
@@ -12,6 +13,9 @@ import type {
 import {
   CANVAS_BG,
   OgCanvas,
+  type Rgb,
+  drawScheduleTickBar,
+  parseHexRgb,
   truncateToWidth,
 } from '../src/design-system/og-card-draw.js';
 import {
@@ -23,6 +27,7 @@ import {
   renderStationOgPng,
   renderTripOgPng,
 } from '../src/design-system/og-png.js';
+import {GRADE_META} from '../src/design-system/tokens.js';
 
 const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
@@ -349,5 +354,155 @@ describe('getFallbackOgPng', () => {
     expect(Buffer.from(notFoundA).equals(Buffer.from(unavailableA))).toBe(
       false,
     );
+  });
+});
+
+function pixelAt(canvas: OgCanvas, x: number, y: number): Rgb {
+  const idx = (y * canvas.width + x) * 3;
+  return [canvas.buf[idx], canvas.buf[idx + 1], canvas.buf[idx + 2]];
+}
+
+describe('drawScheduleTickBar', () => {
+  const barX = 56;
+  const barY = 424;
+  const barW = 532;
+  const barH = 42;
+  const innerW = barW - 6;
+  const baselineY = barY + barH - 3;
+  const scale = (barH - 6) / 30;
+  const gradeARgb = parseHexRgb(GRADE_META.A.bg);
+  const gradeFRgb = parseHexRgb(GRADE_META.F.bg);
+  const whiteRgb: Rgb = [255, 255, 255];
+
+  function tickColumn(minute: number): number {
+    return Math.round(barX + 3 + (minute / MINUTES_PER_DAY) * innerW);
+  }
+
+  function tickHeight(grade: 'A' | 'B' | 'C' | 'D' | 'F'): number {
+    const heights = {A: 29, B: 25, C: 20, D: 13, F: 7};
+    return Math.max(4, Math.round(heights[grade] * scale));
+  }
+
+  it('draws the first morning departure of a non-24h Urban schedule at Grade A height and color', () => {
+    const canvas = new OgCanvas(CANVAS_BG);
+    const tx = tickColumn(360);
+    const gradeATopY = baselineY - tickHeight('A');
+    const gradeFTopY = baselineY - tickHeight('F');
+
+    drawScheduleTickBar(
+      canvas,
+      barX,
+      barY,
+      barW,
+      barH,
+      'Weekday departures',
+      [
+        360, 364, 420, 480, 540, 600, 660, 720, 780, 840, 900, 960, 1020, 1080,
+        1140, 1200, 1260, 1320,
+      ],
+      'Urban',
+    );
+
+    expect(pixelAt(canvas, tx, gradeATopY)).toEqual(gradeARgb);
+    expect(pixelAt(canvas, tx, gradeFTopY)).toEqual(gradeARgb);
+    expect(pixelAt(canvas, tx, gradeFTopY)).not.toEqual(gradeFRgb);
+  });
+
+  it('draws post-closure owl departure 360 at Grade A while 10 uses its 20-minute wrap gap', () => {
+    const canvas = new OgCanvas(CANVAS_BG);
+    const tx10 = tickColumn(10);
+    const tx360 = tickColumn(360);
+    const gradeATopY = baselineY - tickHeight('A');
+    const gradeFTopY = baselineY - tickHeight('F');
+
+    drawScheduleTickBar(
+      canvas,
+      barX,
+      barY,
+      barW,
+      barH,
+      'Weekday departures',
+      [
+        10, 14, 360, 364, 420, 480, 540, 600, 660, 720, 780, 840, 900, 960,
+        1020, 1080, 1140, 1200, 1260, 1320, 1380, 1430,
+      ],
+      'Urban',
+    );
+
+    expect(pixelAt(canvas, tx360, gradeATopY)).toEqual(gradeARgb);
+    expect(pixelAt(canvas, tx10, gradeFTopY)).toEqual(gradeFRgb);
+    expect(pixelAt(canvas, tx10, gradeATopY)).toEqual(whiteRgb);
+  });
+
+  it('scores every tick on a 24/7 Urban schedule under 60 minutes using prevGap', () => {
+    const canvas = new OgCanvas(CANVAS_BG);
+    const deps: number[] = [];
+    for (let m = 0; m < 1440; m += 20) {
+      deps.push(m);
+    }
+    const tx0 = tickColumn(0);
+    const gradeATopY = baselineY - tickHeight('A');
+    const gradeFTopY = baselineY - tickHeight('F');
+
+    drawScheduleTickBar(
+      canvas,
+      barX,
+      barY,
+      barW,
+      barH,
+      'Weekday departures',
+      deps,
+      'Urban',
+    );
+
+    expect(pixelAt(canvas, tx0, gradeFTopY)).toEqual(gradeFRgb);
+    expect(pixelAt(canvas, tx0, gradeATopY)).toEqual(whiteRgb);
+  });
+
+  it('renders a hatched bar for empty schedules and Grade F for a single departure', () => {
+    const emptyCanvas = new OgCanvas(CANVAS_BG);
+    const singleCanvas = new OgCanvas(CANVAS_BG);
+    const txSingle = tickColumn(720);
+    const gradeATopY = baselineY - tickHeight('A');
+    const gradeFTopY = baselineY - tickHeight('F');
+
+    drawScheduleTickBar(
+      emptyCanvas,
+      barX,
+      barY,
+      barW,
+      barH,
+      'Weekday departures',
+      [],
+      'Urban',
+    );
+    drawScheduleTickBar(
+      singleCanvas,
+      barX,
+      barY,
+      barW,
+      barH,
+      'Weekday departures',
+      [720],
+      'Urban',
+    );
+
+    expect(pixelAt(emptyCanvas, barX + 10, barY + 10)).not.toEqual(whiteRgb);
+    expect(pixelAt(singleCanvas, txSingle, gradeFTopY)).toEqual(gradeFRgb);
+    expect(pixelAt(singleCanvas, txSingle, gradeATopY)).toEqual(whiteRgb);
+  });
+
+  it('produces distinct renderTripOgPng bytes for a non-24h schedule versus a single departure', () => {
+    const multiTrip = makeTrip('A★', 3.4, 'A★', 4.1);
+    multiTrip.combined.weekday.departuresMod1440 = [360, 364, 368, 372, 1320];
+    const singleTrip = makeTrip('A★', 3.4, 'A★', 4.1);
+    singleTrip.combined.weekday.departuresMod1440 = [360];
+
+    const multiPng = renderTripOgPng(multiTrip);
+    const singlePng = renderTripOgPng(singleTrip);
+
+    expect(readPngHeader(multiPng)).toEqual({width: 1200, height: 630});
+    expect(readPngHeader(singlePng)).toEqual({width: 1200, height: 630});
+    expect(Buffer.from(multiPng).equals(Buffer.from(singlePng))).toBe(false);
   });
 });
