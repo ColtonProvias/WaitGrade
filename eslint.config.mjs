@@ -49,6 +49,12 @@ const NO_DEFAULT_EXPORT_RULE = {
   message: 'Do not use default exports; use named exports instead.',
 };
 
+const NO_AS_NEVER_RULE = {
+  selector: 'TSAsExpression[typeAnnotation.type="TSNeverKeyword"]',
+  message:
+    'Do not cast with `as never`; use proper types instead of bypassing type checking.',
+};
+
 export default [
   {
     ignores: [
@@ -169,7 +175,7 @@ export default [
     },
   },
   {
-    files: ['src/**/*.{ts,tsx}', 'scripts/**/*.ts', 'tests/**/*.ts'],
+    files: ['tests/**/*.{ts,tsx}'],
     rules: {
       'no-restricted-syntax': [
         'error',
@@ -179,9 +185,24 @@ export default [
     },
   },
   {
+    files: ['src/**/*.{ts,tsx}', 'scripts/**/*.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...GOOGLE_TS_RESTRICTED_SYNTAX,
+        NO_DEFAULT_EXPORT_RULE,
+        NO_AS_NEVER_RULE,
+      ],
+    },
+  },
+  {
     files: ['src/worker.ts'],
     rules: {
-      'no-restricted-syntax': ['error', ...GOOGLE_TS_RESTRICTED_SYNTAX],
+      'no-restricted-syntax': [
+        'error',
+        ...GOOGLE_TS_RESTRICTED_SYNTAX,
+        NO_AS_NEVER_RULE,
+      ],
     },
   },
   {
@@ -217,6 +238,7 @@ export default [
       'no-restricted-syntax': [
         'error',
         ...GOOGLE_TS_RESTRICTED_SYNTAX,
+        NO_AS_NEVER_RULE,
         {
           selector: 'AstroAttribute[key.name="style"]',
           message:
@@ -237,6 +259,7 @@ export default [
         'error',
         ...GOOGLE_TS_RESTRICTED_SYNTAX,
         NO_DEFAULT_EXPORT_RULE,
+        NO_AS_NEVER_RULE,
         {
           selector: 'JSXAttribute[name.name="style"] > Literal',
           message:
