@@ -37,7 +37,7 @@ const IGNORED_PREFIXES = [
 ];
 const ESLINT_EXTENSIONS = new Set(['.ts', '.tsx', '.mjs', '.astro']);
 const TEST_DIR_RE = /^(?:crates|tools)\/[^/]+\/tests\//;
-const TEST_SUFFIX_RE = /_tests\.rs$/;
+const TEST_SUFFIX_RE = /(?:_tests\.rs|\.(?:test|spec)\.(?:ts|tsx|mjs))$/;
 const CFG_TEST_ATTR_RE = /^#\[\s*cfg\s*\(\s*test\s*\)\s*\]/;
 const RAW_STRING_START_RE = /^b?r(#*)"/;
 const IDENT_CHAR_RE = /[A-Za-z0-9_]/;
@@ -444,7 +444,7 @@ async function measureEslintOverages(
         },
       },
       {
-        files: ['tests/**/*.{ts,tsx,mjs}'],
+        files: ['tests/**/*.{ts,tsx,mjs}', '**/*.{test,spec}.{ts,tsx,mjs}'],
         rules: {'max-lines': 'off'},
       },
     ],

@@ -157,7 +157,7 @@ export default [
     },
   })),
   {
-    files: ['tests/**/*.{ts,tsx,mjs}'],
+    files: ['tests/**/*.{ts,tsx,mjs}', '**/*.{test,spec}.{ts,tsx,mjs}'],
     rules: {'max-lines': 'off'},
   },
   {
@@ -207,7 +207,7 @@ export default [
   },
   {
     files: ['src/**/*.{ts,tsx}', 'scripts/**/*.ts'],
-    ignores: ['src/env.d.ts'],
+    ignores: ['src/env.d.ts', '**/*.{test,spec}.{ts,tsx}'],
     plugins: {jsdoc},
     rules: {
       'jsdoc/require-jsdoc': [
@@ -254,6 +254,7 @@ export default [
   },
   {
     files: ['src/islands/**/*.tsx'],
+    ignores: ['**/*.{test,spec}.{ts,tsx}'],
     rules: {
       'no-restricted-syntax': [
         'error',
@@ -302,6 +303,7 @@ export default [
   // Pure domain logic: no runtime, storage, HTTP, UI, or browser globals.
   {
     files: ['src/core/**/*.{ts,tsx}'],
+    ignores: ['**/*.{test,spec}.{ts,tsx}'],
     rules: {
       'no-restricted-imports': [
         'error',
@@ -357,6 +359,7 @@ export default [
   // Design system primitives (node:zlib stays allowed for og-canvas.ts).
   {
     files: ['src/design-system/**/*.{ts,tsx}'],
+    ignores: ['**/*.{test,spec}.{ts,tsx}'],
     rules: {
       'no-restricted-imports': [
         'error',
@@ -386,6 +389,7 @@ export default [
   // Data/storage layer: cannot depend upward on HTTP, design system, or UI layers.
   {
     files: ['src/data/**/*.{ts,tsx}'],
+    ignores: ['**/*.{test,spec}.{ts,tsx}'],
     rules: {
       'no-restricted-imports': [
         'error',
@@ -410,6 +414,7 @@ export default [
   // HTTP response/header helpers: no direct Cloudflare bindings or UI layers.
   {
     files: ['src/http/**/*.{ts,tsx}'],
+    ignores: ['**/*.{test,spec}.{ts,tsx}'],
     rules: {
       'no-restricted-imports': [
         'error',
@@ -440,6 +445,7 @@ export default [
   // R2, or server modules. (.astro components render on the server and are exempt.)
   {
     files: ['src/islands/**/*.{ts,tsx}', 'src/components/**/*.{ts,tsx}'],
+    ignores: ['**/*.{test,spec}.{ts,tsx}'],
     rules: {
       'no-restricted-imports': [
         'error',
@@ -473,6 +479,7 @@ export default [
   // Runtime import cycles in src and scripts (type-only imports are ignored).
   {
     files: ['src/**/*.{ts,tsx}', 'scripts/**/*.ts'],
+    ignores: ['**/*.{test,spec}.{ts,tsx}'],
     plugins: {'import-x': importX},
     // Required: these settings tell import-x how to parse the TypeScript modules
     // it follows. Without them, no-cycle silently finds no TypeScript cycles.

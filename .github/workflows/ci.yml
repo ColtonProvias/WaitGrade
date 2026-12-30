@@ -39,13 +39,14 @@ jobs:
       - name: Run web lint, format & typecheck
         run: npm run verify -- --only lint-web
 
-      - name: Block file-size cap increases vs base branch
+      - name: Block file-size cap and legacy test ratchet regressions vs base branch
         if: github.event_name == 'pull_request'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           git fetch --no-tags --depth=1 origin "$BASE_SHA"
           npm run lint:sizes -- --base-ref FETCH_HEAD
+          npm run lint:test-placement -- --base-ref FETCH_HEAD
 
       - name: Run actionlint workflow validation
         uses: ./.github/actions/run-actionlint

@@ -57,7 +57,10 @@ authoritative sources, and verification workflow for contributors and agents.
   speculative single-caller abstractions, and back claims with tests,
   benchmarks, or data.
 - **Test hygiene:** Use single-pass `Arrange → Act → Assert` (plus cleanup).
-  Test public behavior and API contracts rather than line coverage. Avoid shared
+  Test public behavior and API contracts rather than brittle change-detector
+  tests or line-coverage gaming. Follow the testing triangle (mostly unit,
+  fewer integration, only a few E2E covering real user journeys). Target 90%
+  absolute and 90% incremental coverage (80% minimum for both). Avoid shared
   mutable state and `sleep`. Never special-case production code for tests, and
   never invoke `cargo build` inside Vitest (gate compiler-spawning tests on a
   prebuilt binary).
@@ -157,6 +160,22 @@ authoritative sources, and verification workflow for contributors and agents.
 
 ## Testing, fixtures & visual/E2E
 
+- **Test placement & ratchet:**
+  - Unit tests (including component screendiff tests) must live next to and be
+    named similarly to the file under test (`foo.ts` → `foo.test.ts`,
+    `Foo.tsx` → `Foo.test.tsx`; under `src/pages/`, prefix with `_` or extract
+    testable logic into `src/http/` or `src/data/` so Astro does not expose test
+    files as routes).
+  - Integration tests (including full-page screendiff tests) may live in the
+    same directory as the files under test.
+  - E2E and functional tests may be colocated centrally under `tests/e2e/` or
+    `tests/functional/` (and `tests/a11y.spec.ts`) and should cover real user
+    journeys rather than acting as site-wide change detectors.
+  - Existing centralized unit tests under `tests/` are frozen in
+    `legacy-central-tests.json` and enforced by `npm run lint:test-placement`
+    (`--base-ref FETCH_HEAD` in PR CI blocks new centralized unit tests and
+    allowlist additions; run `npm run lint:test-placement:tighten` after
+    migrating legacy tests out of `tests/`).
 - **Worker module mocks:** Vitest tests importing modules that load
   `cloudflare:workers` (`src/data/edge-resource-io.ts`,
   `src/pages/api/v1/health.ts`) need
@@ -185,8 +204,8 @@ authoritative sources, and verification workflow for contributors and agents.
   for TS/TSX/MJS/Astro (ESLint `max-lines`), Python, Shell, CSS, and
   schema/logic CUE (`config/*.cue`, `config/schema/*.cue`); `700` lines max for
   Rust production code (`*.rs`, excluding `#[cfg(test)]`). Test files and
-  fixtures (`tests/`, `crates/*/tests/`, `tools/*/tests/`, `*_tests.rs`) are
-  exempt.
+  fixtures (`tests/`, `crates/*/tests/`, `tools/*/tests/`, `*_tests.rs`, and
+  colocated `*.test.*` / `*.spec.*` files) are exempt.
 - Existing large files are capped at their recorded lengths in
   `file-size-caps.json` (no growth allowed). PR CI enforces
   `npm run lint:sizes -- --base-ref FETCH_HEAD`, blocking both cap increases and
