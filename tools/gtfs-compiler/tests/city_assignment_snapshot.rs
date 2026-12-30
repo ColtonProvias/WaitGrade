@@ -2,10 +2,13 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+mod fixture_support;
+
 use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 
+use gtfs_compiler::geo_polygon::{apply_city_rollup, AdminBoundaryIndex};
 use serde_json::Value;
 use waitgrade_core::headway::haversine_km;
 use waitgrade_core::service_lines::is_valid_coord;
@@ -224,6 +227,14 @@ fn compiled_snapshot_assigns_national_feed_cities_accurately() {
         return;
     }
     let anchors = load_places_city_anchors(&places_path);
+    let boundaries_path = repo_root.join(".cache/geo/admin-boundaries.json");
+    let boundary_guard = if boundaries_path.is_file() {
+        let index = AdminBoundaryIndex::load(&boundaries_path).unwrap();
+        let rollup_rules = fixture_support::export_cue_config(&repo_root).city_rollup_rules;
+        Some((index, rollup_rules))
+    } else {
+        None
+    };
     let mut violations = Vec::new();
     let mut checked_total = 0usize;
     let mut checked_by_loc: HashMap<String, usize> = HashMap::new();
@@ -259,11 +270,22 @@ fn compiled_snapshot_assigns_national_feed_cities_accurately() {
             *checked_by_loc.entry(stem.clone()).or_default() += 1;
             let dist = haversine_km(lat, lon, clat, clon);
             if dist > 35.0 {
-                violations.push(format!(
-                    "{} ({slug}) in {city} ({}) is {dist:.1} km away",
-                    st["name"].as_str().unwrap_or(""),
-                    path.file_name().unwrap().to_string_lossy()
-                ));
+                // Large municipal polygons (e.g. Los Angeles) and same-state homonyms can
+                // legitimately extend >35 km from a single places.tsv point anchor.
+                let confirmed_by_polygon = boundary_guard
+                    .as_ref()
+                    .and_then(|(idx, rules)| {
+                        idx.locate(lat, lon)
+                            .map(|b| apply_city_rollup(b, rules) == city)
+                    })
+                    .unwrap_or(false);
+                if !confirmed_by_polygon {
+                    violations.push(format!(
+                        "{} ({slug}) in {city} ({}) is {dist:.1} km away",
+                        st["name"].as_str().unwrap_or(""),
+                        path.file_name().unwrap().to_string_lossy()
+                    ));
+                }
             }
         }
     }

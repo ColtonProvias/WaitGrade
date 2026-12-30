@@ -24,7 +24,7 @@ use gtfs_compiler::config::{
     FeedStopValue, LoadedDataConfig, RegionDataConfig, RegionId, RegionMetaConfig,
     StationOverrideConfig, TripEndpoint,
 };
-use gtfs_compiler::registry::{AliasNamespace, EntityKind, EntityRegistry};
+use gtfs_compiler::registry::{diff_registries, AliasNamespace, EntityKind, EntityRegistry};
 
 static NEXT_TMP_ID: AtomicU64 = AtomicU64::new(0);
 
@@ -665,6 +665,182 @@ SVC_ALL,1,1,1,1,1,1,1,20260101,20261231
     assert_eq!(
         fs::read(out_v1.join("feeds/de-fernverkehr.schedule.capnp.bin")).unwrap(),
         fs::read(out_v2.join("feeds/de-fernverkehr.schedule.capnp.bin")).unwrap(),
+        "FromShards pass 2 schedule shard must be byte-for-byte identical to pass 1"
+    );
+    assert_eq!(
+        fs::read(out_v1.join("registry.capnp.bin")).unwrap(),
+        fs::read(out_v2.join("registry.capnp.bin")).unwrap(),
+        "FromShards pass 2 registry.capnp.bin must be byte-for-byte identical to pass 1"
+    );
+
+    // Cleanup
+    let _ = fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn from_shards_re_assembly_keeps_registry_bytes_identical_for_station_suffixed_override() {
+    // Arrange: raw GTFS stop name lacks "Station", while stationOverrides appends "Station"
+    let tmp = make_temp_dir("from-shards-station-suffix-override");
+    let gtfs_dir = tmp.join("gtfs");
+    let out_v1 = tmp.join("out-v1");
+    let out_v2 = tmp.join("out-v2");
+    fs::create_dir_all(&gtfs_dir).unwrap();
+
+    let stops_csv = "\
+stop_id,stop_name,stop_lat,stop_lon,location_type,parent_station
+73758,Stockton - Robert J. Cabral,37.9453,-121.2856,0,
+73757,Pleasanton,37.6584,-121.8755,0,
+";
+    let agency_csv = "\
+agency_id,agency_name,agency_url,agency_timezone
+ACE,Altamont Corridor Express,https://acerail.com,America/Los_Angeles
+";
+    let routes_csv = "\
+route_id,agency_id,route_short_name,route_long_name,route_type
+ACE1,ACE,ACE,Altamont Corridor Express,2
+";
+    let calendar_csv = "\
+service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date
+SVC_ALL,1,1,1,1,1,1,1,20260101,20261231
+";
+    let mut trips_csv = String::from("route_id,service_id,trip_id,direction_id\n");
+    let mut stop_times_csv =
+        String::from("trip_id,arrival_time,departure_time,stop_id,stop_sequence\n");
+    for hour in 6..18 {
+        let trip_id = format!("T_ACE_{hour:02}");
+        trips_csv.push_str(&format!("ACE1,SVC_ALL,{trip_id},0\n"));
+        stop_times_csv.push_str(&format!(
+            "{trip_id},{hour:02}:00:00,{hour:02}:00:00,73758,1\n\
+             {trip_id},{:02}:00:00,{:02}:00:00,73757,2\n",
+            hour + 1,
+            hour + 1
+        ));
+    }
+    let mut buf = Cursor::new(Vec::new());
+    {
+        let mut z = ZipWriter::new(&mut buf);
+        let opts = SimpleFileOptions::default();
+        for (name, content) in [
+            ("agency.txt", agency_csv),
+            ("stops.txt", stops_csv),
+            ("routes.txt", routes_csv),
+            ("calendar.txt", calendar_csv),
+            ("trips.txt", trips_csv.as_str()),
+            ("stop_times.txt", stop_times_csv.as_str()),
+        ] {
+            z.start_file(name, opts).unwrap();
+            z.write_all(content.as_bytes()).unwrap();
+        }
+        z.finish().unwrap();
+    }
+    fs::write(gtfs_dir.join("ace-rail.zip"), buf.into_inner()).unwrap();
+
+    let bay_area = RegionId::parse("bay-area").unwrap();
+    let region_meta = IndexMap::from([(
+        bay_area.clone(),
+        RegionMetaConfig {
+            label: "Bay Area".to_string(),
+            country: "US".to_string(),
+            order: 1,
+        },
+    )]);
+    let city_locode_map = IndexMap::from([
+        ("Stockton, CA".to_string(), "USSCK".to_string()),
+        ("Pleasanton, CA".to_string(), "USPLS".to_string()),
+    ]);
+    let mut base = make_base_config(RegionDataConfig {
+        region: bay_area.clone(),
+        crosswalks: Vec::new(),
+        station_overrides: Some(IndexMap::from([(
+            "ace-rail".to_string(),
+            IndexMap::from([(
+                "73758".to_string(),
+                StationOverrideConfig {
+                    name: Some("Stockton Cabral Station".to_string()),
+                    short_name: None,
+                    subtitle: Some("ACE Rail Eastern Terminus".to_string()),
+                    is_featured: None,
+                },
+            )]),
+        )])),
+        featured_trips: Vec::new(),
+    });
+    base.region_meta = region_meta;
+    base.city_locode_map = city_locode_map;
+    base.country_fallback_cities = vec!["United States".into()];
+    base.feeds[0].id = "ace-rail".to_string();
+    base.feeds[0].agency = "ace-rail".to_string();
+    base.feeds[0].file = "ace-rail.zip".to_string();
+    base.feeds[0].name = "Altamont Corridor Express".to_string();
+    base.feeds[0].mode = ModeCode::Rail;
+    base.feeds[0].region = bay_area;
+    base.feeds[0].default_city = "Stockton, CA".to_string();
+    base.feeds[0].tz_offset_min = -480;
+    base.feeds[0].stop_cities = Some(IndexMap::from([
+        ("73758".to_string(), "Stockton, CA".to_string()),
+        ("73757".to_string(), "Pleasanton, CA".to_string()),
+    ]));
+
+    // Act: Pass 1 from GTFS zip, Pass 2 re-assembled from Pass 1's shards + registry.capnp.bin
+    let reg_v1_path = tmp.join("registry.capnp.bin");
+    run_compile_with_registry(
+        &base,
+        CompileInput::FeedsDir(&gtfs_dir),
+        &out_v1,
+        "2026-12-09",
+        None,
+        None,
+        CompileRegistryOptions {
+            registry_bin: Some(&reg_v1_path),
+            update_registry: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+
+    run_compile_with_registry(
+        &base,
+        CompileInput::FromShards(&out_v1.join("feeds")),
+        &out_v2,
+        "2026-12-09",
+        None,
+        None,
+        CompileRegistryOptions {
+            registry_bin: Some(&out_v1.join("registry.capnp.bin")),
+            update_registry: false,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+
+    // Assert: zero new aliases or byte drift on pass 2
+    let bytes_v1 = fs::read(out_v1.join("registry.capnp.bin")).unwrap();
+    let bytes_v2 = fs::read(out_v2.join("registry.capnp.bin")).unwrap();
+    let (_, parsed_v1) = EntityRegistry::from_capnp_bytes(&bytes_v1, "v1").unwrap();
+    let (_, parsed_v2) = EntityRegistry::from_capnp_bytes(&bytes_v2, "v2").unwrap();
+    let reg_diff = diff_registries(&parsed_v1, &parsed_v2).unwrap();
+    assert!(
+        reg_diff.new_entities.is_empty(),
+        "pass 2 must not mint new entities: {:?}",
+        reg_diff.new_entities
+    );
+    assert!(
+        reg_diff.appended_aliases.is_empty(),
+        "pass 2 must not append stripped override NameSlug aliases: {:?}",
+        reg_diff.appended_aliases
+    );
+    assert_eq!(
+        bytes_v1, bytes_v2,
+        "FromShards pass 2 registry.capnp.bin must be byte-for-byte identical to pass 1"
+    );
+    assert_eq!(
+        read_index(&out_v1),
+        read_index(&out_v2),
+        "FromShards pass 2 index.json must match pass 1"
+    );
+    assert_eq!(
+        fs::read(out_v1.join("feeds/ace-rail.schedule.capnp.bin")).unwrap(),
+        fs::read(out_v2.join("feeds/ace-rail.schedule.capnp.bin")).unwrap(),
         "FromShards pass 2 schedule shard must be byte-for-byte identical to pass 1"
     );
 

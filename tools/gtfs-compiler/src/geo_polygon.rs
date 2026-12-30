@@ -74,16 +74,34 @@ pub fn point_in_multipolygon(lat: f64, lon: f64, rings: &[Vec<Vec<[f64; 2]>>]) -
     })
 }
 
-/// Applies country-scoped borough-to-locality rollup rules from `config.cue`.
+/// Applies country-scoped borough-to-locality rollup and canonical exonym rules.
+///
+/// Precedence:
+/// 1. Explicit `rules[country][boundary.label]` override.
+/// 2. WOF `boundary.parent_label` (automatic borough-to-locality rollup across all
+///    countries, disambiguating shared borough names such as French arrondissements
+///    or German `Mitte`), passed through `rules[country]` if present.
+/// 3. `boundary.label`.
 pub fn apply_city_rollup<'a>(
     boundary: &'a AdminBoundary,
     rules: &'a BTreeMap<String, BTreeMap<String, String>>,
 ) -> &'a str {
-    rules
-        .get(&boundary.country)
-        .and_then(|country_rules| country_rules.get(&boundary.label))
-        .map(String::as_str)
-        .unwrap_or(boundary.label.as_str())
+    let country_rules = rules.get(&boundary.country);
+    if let Some(mapped) = country_rules.and_then(|r| r.get(&boundary.label)) {
+        return mapped.as_str();
+    }
+    if let Some(parent) = boundary
+        .parent_label
+        .as_deref()
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+    {
+        return country_rules
+            .and_then(|r| r.get(parent))
+            .map(String::as_str)
+            .unwrap_or(parent);
+    }
+    boundary.label.as_str()
 }
 
 #[derive(Clone, Debug)]

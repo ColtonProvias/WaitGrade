@@ -39,9 +39,25 @@ describe('CUE configuration validation & deterministic export', () => {
     expect(cfg.cityRollupRules).toEqual({
       US: {
         'Brooklyn, NY': 'New York, NY',
+        'Manhattan, NY': 'New York, NY',
         'Queens, NY': 'New York, NY',
         'The Bronx, NY': 'New York, NY',
         'Staten Island, NY': 'New York, NY',
+      },
+      CH: {
+        'Zürich, Switzerland': 'Zurich, Switzerland',
+        'Genève, Switzerland': 'Geneva, Switzerland',
+        'Luzern, Switzerland': 'Lucerne, Switzerland',
+      },
+      DE: {
+        'Frankfurt am Main, Germany': 'Frankfurt, Germany',
+        'München, Germany': 'Munich, Germany',
+        'Köln, Germany': 'Cologne, Germany',
+        'Hannover, Germany': 'Hanover, Germany',
+      },
+      JP: {
+        'Shinagawa-ku, Japan': 'Tokyo, Japan',
+        'Setagaya, Japan': 'Tokyo, Japan',
       },
     });
     expect(cfg.countryFallbackCities).toEqual(
