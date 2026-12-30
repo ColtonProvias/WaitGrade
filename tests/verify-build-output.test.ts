@@ -15,8 +15,11 @@ const SAMPLE_CFG: ExportedCueConfig = {
   regionMeta: {'bay-area': {}},
 };
 
-function makeValidFixtures(): {workerDir: string; privateDataDir: string} {
-  return makeValidBuildOutputFixtures(tempDirs);
+function makeValidFixtures(opts?: {readonly idBucketCount?: number}): {
+  workerDir: string;
+  privateDataDir: string;
+} {
+  return makeValidBuildOutputFixtures(tempDirs, opts);
 }
 
 afterEach(() => {
@@ -197,5 +200,37 @@ describe('verifyBuildOutput', () => {
     expect(() =>
       verifyBuildOutput({workerDir, privateDataDir, cfg: SAMPLE_CFG}),
     ).toThrow('Missing waitgrade_wasm*.wasm module declaration');
+  });
+
+  it('accepts 3-char hex ID buckets when meta.json declares idBucketCount 1024', () => {
+    const {workerDir, privateDataDir} = makeValidFixtures({
+      idBucketCount: 1024,
+    });
+    expect(
+      verifyBuildOutput({workerDir, privateDataDir, cfg: SAMPLE_CFG}),
+    ).toEqual({
+      feedCount: 1,
+      lineSummaryCount: 1,
+    });
+  });
+
+  it('rejects a missing partitioned ID bucket beyond index 63 for idBucketCount 256', () => {
+    const {workerDir, privateDataDir} = makeValidFixtures({
+      idBucketCount: 256,
+    });
+    fs.rmSync(path.join(workerDir, 'assets/data/v1/ids/ff.json'));
+    expect(() =>
+      verifyBuildOutput({workerDir, privateDataDir, cfg: SAMPLE_CFG}),
+    ).toThrow(/Missing partitioned ID bucket/);
+  });
+
+  it('rejects a missing partitioned ID bucket beyond index 63 for idBucketCount 1024', () => {
+    const {workerDir, privateDataDir} = makeValidFixtures({
+      idBucketCount: 1024,
+    });
+    fs.rmSync(path.join(workerDir, 'assets/data/v1/ids/3ff.json'));
+    expect(() =>
+      verifyBuildOutput({workerDir, privateDataDir, cfg: SAMPLE_CFG}),
+    ).toThrow(/Missing partitioned ID bucket/);
   });
 });

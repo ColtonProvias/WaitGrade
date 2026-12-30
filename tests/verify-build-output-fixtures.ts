@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import {idBucketPrefixBits, listIdBuckets} from '../src/core/id-buckets.js';
 
 /** Writes a fixture file, creating parent directories as needed. */
 export function writeBuildFixtureFile(
@@ -14,10 +15,14 @@ export function writeBuildFixtureFile(
 }
 
 /** Creates a valid Build Output v1 tree with private R2 artifacts outside static assets. */
-export function makeValidBuildOutputFixtures(tempDirs: string[]): {
+export function makeValidBuildOutputFixtures(
+  tempDirs: string[],
+  opts?: {readonly idBucketCount?: number},
+): {
   workerDir: string;
   privateDataDir: string;
 } {
+  const idBucketCount = opts?.idBucketCount ?? 256;
   const workerDir = fs.mkdtempSync(path.join(os.tmpdir(), 'build-output-'));
   const privateDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'private-r2-'));
   tempDirs.push(workerDir, privateDataDir);
@@ -208,8 +213,8 @@ export function makeValidBuildOutputFixtures(tempDirs: string[]): {
     'meta.json',
     JSON.stringify({
       schemaVersion: 3,
-      idBucketCount: 256,
-      idBucketPrefixBits: 8,
+      idBucketCount,
+      idBucketPrefixBits: idBucketPrefixBits(idBucketCount),
       transferRegions: ['bay-area', 'cross-region'],
     }),
   );
@@ -227,8 +232,8 @@ export function makeValidBuildOutputFixtures(tempDirs: string[]): {
       keys: ['sf-caltrain__san-jose'],
     }),
   );
-  for (let b = 0; b < 64; b++) {
-    writePublicDataFile(`ids/${b.toString(16).padStart(2, '0')}.json`, '{}');
+  for (const hex of listIdBuckets(idBucketCount)) {
+    writePublicDataFile(`ids/${hex}.json`, '{}');
   }
   const manifestJson = JSON.stringify({files: manifestFiles});
   writeBuildFixtureFile(
