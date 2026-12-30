@@ -9,13 +9,11 @@ import {
 } from 'node:fs';
 import {dirname, join, resolve} from 'node:path';
 import {promisify} from 'node:util';
-import {SPEC_VERSION} from '../src/core/constants.js';
 import type {SiteIndex} from '../src/core/types.js';
 import {diffSnapshotDirs, ensureBaselineChangelog} from './changelog-diff.js';
 import {
   decideFeedRefreshAction,
   type FeedStateEntry,
-  type FeedStateFile,
   serializeFeedStateJson,
 } from './feed-state.js';
 import {resolveGeoCacheArgs} from './geo/geo-cache-args.js';
@@ -47,18 +45,16 @@ import {fetchConditionalZip} from './refresh-feeds-fetch.js';
 import {
   atomicWriteJsonFile,
   buildFailedFeedStateEntry,
+  buildNextFeedStateFile,
   buildUnchangedFeedStateEntry,
-  canonicalizeForHash,
   type CompileRelevantFeedConfig,
   computeFeedConfigSha256,
   extractQuarantineReason,
   finalizeCompiledShard,
   isShardDateStale,
   loadPreviousState,
-  resolveGitSha,
   runIsolatedFeedLoop,
   sha256FileStream,
-  sortFeedStateMap,
   swapStagedDirectory,
   validateAssembledSnapshots,
 } from './refresh-feeds-state.js';
@@ -174,11 +170,6 @@ async function main(): Promise<void> {
   mkdirSync(targetDir, {recursive: true});
   const cfgPath = join(targetDir, 'exported-config.json');
   writeFileSync(cfgPath, `${JSON.stringify(cfg)}\n`, 'utf-8');
-
-  const globalConfigSha256 = sha256Hex(
-    JSON.stringify(canonicalizeForHash({feeds: cfg.feeds})),
-  );
-  const gitSha = resolveGitSha();
 
   const compilerBin = resolveCompilerBinary();
   const prevState = await loadPreviousState(
@@ -506,12 +497,7 @@ async function main(): Promise<void> {
     }
   }
 
-  const nextStateFile: FeedStateFile = {
-    specVersion: SPEC_VERSION,
-    configSha256: globalConfigSha256,
-    ...(gitSha ? {gitSha} : {}),
-    feeds: sortFeedStateMap(nextFeedsState),
-  };
+  const nextStateFile = buildNextFeedStateFile(cfg, nextFeedsState, REPO_ROOT);
   writeFileSync(localStatePath, serializeFeedStateJson(nextStateFile), 'utf-8');
 
   if (
@@ -552,10 +538,10 @@ async function main(): Promise<void> {
       prevFeedState: prevState,
       nextFeedState: nextStateFile,
       nowIso,
-      gitSha,
+      gitSha: nextStateFile.gitSha,
       prevGitSha: prevState.gitSha,
       prevConfigSha256: prevState.configSha256,
-      nextConfigSha256: globalConfigSha256,
+      nextConfigSha256: nextStateFile.configSha256,
     });
     timings.diffMs = Date.now() - diffStart;
     atomicWriteJsonFile(join(dataRoot, 'changelog.json'), diff.changelog);
@@ -670,10 +656,10 @@ async function main(): Promise<void> {
     prevFeedState: prevState,
     nextFeedState: nextStateFile,
     nowIso,
-    gitSha,
+    gitSha: nextStateFile.gitSha,
     prevGitSha: prevState.gitSha,
     prevConfigSha256: prevState.configSha256,
-    nextConfigSha256: globalConfigSha256,
+    nextConfigSha256: nextStateFile.configSha256,
   });
   timings.diffMs = Date.now() - diffStart;
   atomicWriteJsonFile(join(stagingRoot, 'changelog.json'), diff.changelog);

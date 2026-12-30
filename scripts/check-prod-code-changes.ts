@@ -40,6 +40,7 @@ const PROD_INCLUDED_FILES = new Set([
   'scripts/build-wasm.sh',
   'scripts/changelog-rss.ts',
   'scripts/changelog-diff.ts',
+  'scripts/changelog-trigger.ts',
   'scripts/changelog-snapshot-loader.ts',
   'scripts/prune-private-static-assets.ts',
 ]);

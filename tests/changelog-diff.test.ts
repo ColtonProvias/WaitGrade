@@ -717,51 +717,148 @@ describe('changelog diff engine, XML feed, and CSV export', () => {
     expect(res.changelog.summary.feedErrors).toBe(0);
   });
 
-  it('coalesces same-day UTC updates, cancels same-day reverts, and attributes gtfs/config/compiler triggers', () => {
-    expect(
-      detectChangelogTrigger({
-        prevConfigSha256: 'cfg1',
-        nextConfigSha256: 'cfg2',
-        prevFeedState: {
-          specVersion: '0.4',
-          feeds: {bart: makeFeedStateEntry({zipSha256: 'z1'})},
-        },
-        nextFeedState: {
-          specVersion: '0.4',
-          feeds: {bart: makeFeedStateEntry({zipSha256: 'z1'})},
-        },
-      }),
-    ).toBe('config-update');
+  it('attributes spec version bump over upstream zip edits', () => {
+    const trigger = detectChangelogTrigger({
+      prevFeedState: {
+        specVersion: '0.3',
+        feeds: {bart: makeFeedStateEntry({zipSha256: 'z1'})},
+      },
+      nextFeedState: {
+        specVersion: '0.4',
+        feeds: {bart: makeFeedStateEntry({zipSha256: 'z2'})},
+      },
+    });
 
-    expect(
-      detectChangelogTrigger({
-        prevGitSha: 'git1',
-        gitSha: 'git2',
-        prevConfigSha256: 'cfg1',
-        nextConfigSha256: 'cfg1',
-      }),
-    ).toBe('compiler-update');
+    expect(trigger).toBe('spec-update');
+  });
 
-    expect(
-      detectChangelogTrigger({
-        feedIds: ['curated'],
-        prevConfigSha256: 'cfg1',
-        nextConfigSha256: 'cfg2',
-        prevFeedState: {
-          specVersion: '0.4',
-          feeds: {bart: makeFeedStateEntry({zipSha256: 'z1'})},
+  it('attributes upstream GTFS change over simultaneous feed config edit', () => {
+    const trigger = detectChangelogTrigger({
+      feedIds: ['bart'],
+      region: 'bay-area',
+      prevFeedState: {
+        specVersion: '0.4',
+        regionConfigSha256: {'bay-area': 'r1'},
+        feeds: {
+          bart: makeFeedStateEntry({zipSha256: 'z1', configSha256: 'fc1'}),
         },
-        nextFeedState: {
-          specVersion: '0.4',
-          feeds: {bart: makeFeedStateEntry({zipSha256: 'z2'})},
+      },
+      nextFeedState: {
+        specVersion: '0.4',
+        regionConfigSha256: {'bay-area': 'r2'},
+        feeds: {
+          bart: makeFeedStateEntry({zipSha256: 'z2', configSha256: 'fc2'}),
         },
-      }),
-    ).toBe('config-update');
+      },
+    });
 
+    expect(trigger).toBe('gtfs-refresh');
+  });
+
+  it('attributes per-feed config edit alone as config-update', () => {
+    const trigger = detectChangelogTrigger({
+      feedIds: ['bart'],
+      region: 'bay-area',
+      prevFeedState: {
+        specVersion: '0.4',
+        feeds: {
+          bart: makeFeedStateEntry({zipSha256: 'z1', configSha256: 'fc1'}),
+        },
+      },
+      nextFeedState: {
+        specVersion: '0.4',
+        feeds: {
+          bart: makeFeedStateEntry({zipSha256: 'z1', configSha256: 'fc2'}),
+        },
+      },
+    });
+
+    expect(trigger).toBe('config-update');
+  });
+
+  it('scopes regional config attribution to the modified region', () => {
+    const sharedDigests = {
+      prevRegionConfigSha256: {'bay-area': 'r1', nyc: 'n1'},
+      nextRegionConfigSha256: {'bay-area': 'r2', nyc: 'n1'},
+    };
+
+    const bayTrigger = detectChangelogTrigger({
+      ...sharedDigests,
+      feedIds: ['bart'],
+      region: 'bay-area',
+      prevFeedState: {
+        specVersion: '0.4',
+        feeds: {bart: makeFeedStateEntry({zipSha256: 'z1'})},
+      },
+      nextFeedState: {
+        specVersion: '0.4',
+        feeds: {bart: makeFeedStateEntry({zipSha256: 'z1'})},
+      },
+    });
+    const nycTrigger = detectChangelogTrigger({
+      ...sharedDigests,
+      feedIds: ['mta-subway'],
+      region: 'nyc',
+      prevFeedState: {
+        specVersion: '0.4',
+        feeds: {'mta-subway': makeFeedStateEntry({zipSha256: 'z1'})},
+      },
+      nextFeedState: {
+        specVersion: '0.4',
+        feeds: {'mta-subway': makeFeedStateEntry({zipSha256: 'z1'})},
+      },
+    });
+
+    expect(bayTrigger).toBe('config-update');
+    expect(nycTrigger).toBe('gtfs-refresh');
+  });
+
+  it('does not attribute arbitrary git SHA changes as compiler-update', () => {
+    const trigger = detectChangelogTrigger({
+      prevGitSha: 'git1',
+      gitSha: 'git2',
+      prevConfigSha256: 'cfg1',
+      nextConfigSha256: 'cfg2',
+    });
+
+    expect(trigger).toBe('gtfs-refresh');
+  });
+
+  it('attributes compiler source digest changes as compiler-update', () => {
+    const trigger = detectChangelogTrigger({
+      prevCompilerSha256: 'comp1',
+      nextCompilerSha256: 'comp2',
+      prevRegionConfigSha256: {'bay-area': 'r1'},
+      nextRegionConfigSha256: {'bay-area': 'r1'},
+    });
+
+    expect(trigger).toBe('compiler-update');
+  });
+
+  it('attributes curated-only edit as config-update when its region config changed', () => {
+    const trigger = detectChangelogTrigger({
+      feedIds: ['curated'],
+      region: 'bay-area',
+      prevRegionConfigSha256: {'bay-area': 'r1'},
+      nextRegionConfigSha256: {'bay-area': 'r2'},
+      prevFeedState: {
+        specVersion: '0.4',
+        feeds: {bart: makeFeedStateEntry({zipSha256: 'z1'})},
+      },
+      nextFeedState: {
+        specVersion: '0.4',
+        feeds: {bart: makeFeedStateEntry({zipSha256: 'z2'})},
+      },
+    });
+
+    expect(trigger).toBe('config-update');
+  });
+
+  it('attributes corridor diff as config-update when only region config digest changed', () => {
     const baseIdx = makeBaseIndex();
     const tripKey = 'ussfo-embr__usoak-12th';
 
-    const run1 = computeChangelogDiff({
+    const result = computeChangelogDiff({
       prevIndex: baseIdx,
       nextIndex: baseIdx,
       prevTrips: new Map([
@@ -793,17 +890,64 @@ describe('changelog diff engine, XML feed, and CSV export', () => {
       prevFeedRoutes: null,
       nextFeedRoutes: null,
       prevChangelog: null,
-      prevConfigSha256: 'cfg-a',
-      nextConfigSha256: 'cfg-b',
+      prevFeedState: {
+        specVersion: '0.4',
+        regionConfigSha256: {'bay-area': 'r-a'},
+        feeds: {bart: makeFeedStateEntry({zipSha256: 'z1'})},
+      },
+      nextFeedState: {
+        specVersion: '0.4',
+        regionConfigSha256: {'bay-area': 'r-b'},
+        feeds: {bart: makeFeedStateEntry({zipSha256: 'z1'})},
+      },
       nowIso: '2026-12-10T06:00:00.000Z',
     });
-    expect(run1.changelog.days).toHaveLength(1);
-    expect(run1.changelog.days[0].corridorChanges[0].trigger).toBe(
+
+    expect(result.changelog.days).toHaveLength(1);
+    expect(result.changelog.days[0].corridorChanges[0].trigger).toBe(
       'config-update',
     );
+  });
 
-    // Run 2 same UTC day upgrades further C->B then B->A: coalesces to C->A!
-    const run2 = computeChangelogDiff({
+  it('coalesces sequential same-day UTC upgrades (C->B then B->A) into C->A', () => {
+    const baseIdx = makeBaseIndex();
+    const tripKey = 'ussfo-embr__usoak-12th';
+    const initialRun = computeChangelogDiff({
+      prevIndex: baseIdx,
+      nextIndex: baseIdx,
+      prevTrips: new Map([
+        [
+          tripKey,
+          makeTrip({
+            wdGrade: 'C',
+            wdHEff: 18,
+            weGrade: 'C',
+            satHEff: 20,
+            sunHEff: 20,
+          }),
+        ],
+      ]),
+      nextTrips: new Map([
+        [
+          tripKey,
+          makeTrip({
+            wdGrade: 'B',
+            wdHEff: 12,
+            weGrade: 'C',
+            satHEff: 20,
+            sunHEff: 20,
+          }),
+        ],
+      ]),
+      prevStations: new Map(),
+      nextStations: new Map(),
+      prevFeedRoutes: null,
+      nextFeedRoutes: null,
+      prevChangelog: null,
+      nowIso: '2026-12-10T06:00:00.000Z',
+    });
+
+    const coalescedRun = computeChangelogDiff({
       prevIndex: baseIdx,
       nextIndex: baseIdx,
       prevTrips: new Map([
@@ -834,22 +978,61 @@ describe('changelog diff engine, XML feed, and CSV export', () => {
       nextStations: new Map(),
       prevFeedRoutes: null,
       nextFeedRoutes: null,
-      prevChangelog: run1.changelog,
+      prevChangelog: initialRun.changelog,
       prevGitSha: 'g1',
       gitSha: 'g2',
       nowIso: '2026-12-10T12:00:00.000Z',
     });
-    expect(run2.changelog.days).toHaveLength(1);
-    expect(run2.changelog.days[0].corridorChanges[0]).toMatchObject({
+
+    expect(coalescedRun.changelog.days).toHaveLength(1);
+    expect(coalescedRun.changelog.days[0].corridorChanges[0]).toMatchObject({
       before: 'C',
       after: 'A',
       prevHEff: 18,
       nextHEff: 8,
     });
-    expect(run2.changelog.recentHighlights).toHaveLength(1);
+    expect(coalescedRun.changelog.recentHighlights).toHaveLength(1);
+  });
 
-    // Run 3 same UTC day reverts A->C: cancels out cleanly from days[] and recentHighlights[]
-    const run3 = computeChangelogDiff({
+  it('cancels same-day UTC corridor changes when reverted back to the original grade', () => {
+    const baseIdx = makeBaseIndex();
+    const tripKey = 'ussfo-embr__usoak-12th';
+    const initialRun = computeChangelogDiff({
+      prevIndex: baseIdx,
+      nextIndex: baseIdx,
+      prevTrips: new Map([
+        [
+          tripKey,
+          makeTrip({
+            wdGrade: 'C',
+            wdHEff: 18,
+            weGrade: 'C',
+            satHEff: 20,
+            sunHEff: 20,
+          }),
+        ],
+      ]),
+      nextTrips: new Map([
+        [
+          tripKey,
+          makeTrip({
+            wdGrade: 'A',
+            wdHEff: 8,
+            weGrade: 'C',
+            satHEff: 20,
+            sunHEff: 20,
+          }),
+        ],
+      ]),
+      prevStations: new Map(),
+      nextStations: new Map(),
+      prevFeedRoutes: null,
+      nextFeedRoutes: null,
+      prevChangelog: null,
+      nowIso: '2026-12-10T12:00:00.000Z',
+    });
+
+    const revertedRun = computeChangelogDiff({
       prevIndex: baseIdx,
       nextIndex: baseIdx,
       prevTrips: new Map([
@@ -880,11 +1063,12 @@ describe('changelog diff engine, XML feed, and CSV export', () => {
       nextStations: new Map(),
       prevFeedRoutes: null,
       nextFeedRoutes: null,
-      prevChangelog: run2.changelog,
+      prevChangelog: initialRun.changelog,
       nowIso: '2026-12-10T18:00:00.000Z',
     });
-    expect(run3.changelog.days).toHaveLength(0);
-    expect(run3.changelog.recentHighlights).toHaveLength(0);
+
+    expect(revertedRun.changelog.days).toHaveLength(0);
+    expect(revertedRun.changelog.recentHighlights).toHaveLength(0);
   });
 
   it('prunes days strictly to 7 calendar days, retains <=10 highlights across 30 days, and enforces per-day caps < 100 KB', () => {

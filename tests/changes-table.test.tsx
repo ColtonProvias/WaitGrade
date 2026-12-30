@@ -10,6 +10,7 @@ import type {SortState} from '../src/components/ui/SortableTable.tsx';
 import {
   type ChangeTableRow,
   ChangesTable,
+  withTriggerLabel,
 } from '../src/islands/ChangesTable.js';
 
 const ROWS: ChangeTableRow[] = [
@@ -93,5 +94,20 @@ describe('ChangesTable', () => {
     const {onSortChange} = renderTable();
     await user.click(screen.getByRole('button', {name: /Date/}));
     expect(onSortChange).toHaveBeenCalledWith({col: 'date', dir: 'asc'});
+  });
+
+  it('appends accurate plain-language trigger labels without overclaiming grading method changes', () => {
+    expect(withTriggerLabel('Weekday C → B', 'gtfs-refresh')).toBe(
+      'Weekday C → B',
+    );
+    expect(withTriggerLabel('Weekday C → B', 'config-update')).toBe(
+      'Weekday C → B · Feed config update',
+    );
+    expect(withTriggerLabel('Weekday C → B', 'compiler-update')).toBe(
+      'Weekday C → B · Data processing update',
+    );
+    expect(withTriggerLabel('Weekday C → B', 'spec-update')).toBe(
+      'Weekday C → B · Grading method update',
+    );
   });
 });
