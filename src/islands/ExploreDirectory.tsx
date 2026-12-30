@@ -475,7 +475,7 @@ export function ExploreDirectory({
     agencyFilter,
   ]);
 
-  const regionTabs = useMemo(() => {
+  const regionOptions = useMemo(() => {
     const activeRegions = new Set<string>(Object.keys(regionMeta));
     for (const s of liveIndex.stations) {
       if (s.region) {
@@ -491,7 +491,6 @@ export function ExploreDirectory({
         label: id.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
       }));
     return [
-      {id: 'ALL', label: 'All Regions'},
       ...REGIONS.filter((r) => activeRegions.has(r.id)).map((r) => ({
         id: r.id,
         label: r.label,
@@ -521,6 +520,13 @@ export function ExploreDirectory({
     pageSize: SEARCH_PAGE_SIZE,
     retryAttempt: indexAttempt,
   });
+
+  const resetBrowseState = () => {
+    setHasInteracted(true);
+    setBrowseLimit(DEFAULT_BUSIEST_LIMIT);
+    setVisibleCount(SEARCH_PAGE_SIZE);
+    resetPagination();
+  };
 
   const shownStations = activeRemote
     ? [...activeRemote.stations]
@@ -583,39 +589,39 @@ export function ExploreDirectory({
 
       {/* Search, Region, Agency & Mode Filters */}
       <div class="wg-panel wg-panel--compact wg-stack wg-stack--sm">
-        <SegmentedControl
-          ariaLabel="Filter by region"
-          className="exp-seg-wrap"
-          value={regionFilter}
-          options={regionTabs.map((reg) => ({
-            value: reg.id,
-            label: reg.label,
-          }))}
-          onChange={(next) => {
-            setHasInteracted(true);
-            setRegionFilter(next);
-            setBrowseLimit(DEFAULT_BUSIEST_LIMIT);
-            setVisibleCount(SEARCH_PAGE_SIZE);
-            resetPagination();
-          }}
-        />
-
         <input
           type="search"
           aria-label="Search station name, city, or agency"
           placeholder="Search station name, city, or agency..."
           value={query}
           onInput={(e) => {
-            setHasInteracted(true);
             setQuery((e.target as HTMLInputElement).value);
-            setBrowseLimit(DEFAULT_BUSIEST_LIMIT);
-            setVisibleCount(SEARCH_PAGE_SIZE);
-            resetPagination();
+            resetBrowseState();
           }}
           class="input input-bordered input-md exp-search-input"
         />
 
         <div class="exp-toolbar">
+          <FilterCheckboxDropdown
+            label="Region"
+            selected={
+              regionFilter === 'ALL'
+                ? new Set<string>()
+                : new Set([regionFilter])
+            }
+            options={regionOptions.map((reg) => ({
+              value: reg.id,
+              label: reg.label,
+            }))}
+            onChange={(next) => {
+              const picked = Array.from(next);
+              setRegionFilter(
+                picked.length > 0 ? picked[picked.length - 1] : 'ALL',
+              );
+              resetBrowseState();
+            }}
+          />
+
           <button
             type="button"
             aria-expanded={mobileFiltersOpen}
@@ -646,30 +652,24 @@ export function ExploreDirectory({
                 label: ag.label,
               }))}
               onChange={(next) => {
-                setHasInteracted(true);
                 const picked = Array.from(next);
                 setAgencyFilter(
                   picked.length > 0 ? picked[picked.length - 1] : 'ALL',
                 );
-                setBrowseLimit(DEFAULT_BUSIEST_LIMIT);
-                setVisibleCount(SEARCH_PAGE_SIZE);
-                resetPagination();
+                resetBrowseState();
               }}
             />
             <select
               aria-label="Sort stations"
               value={sortBy}
               onChange={(e) => {
-                setHasInteracted(true);
                 const col = (e.currentTarget as HTMLSelectElement)
                   .value as ExploreSortMode;
                 setSortState({
                   col,
                   dir: col === 'alpha' ? 'asc' : 'desc',
                 });
-                setBrowseLimit(DEFAULT_BUSIEST_LIMIT);
-                setVisibleCount(SEARCH_PAGE_SIZE);
-                resetPagination();
+                resetBrowseState();
               }}
               class="select select-bordered select-sm exp-select"
             >
@@ -687,11 +687,8 @@ export function ExploreDirectory({
                 label: tab.label,
               }))}
               onChange={(next) => {
-                setHasInteracted(true);
                 setModeFilter(next);
-                setBrowseLimit(DEFAULT_BUSIEST_LIMIT);
-                setVisibleCount(SEARCH_PAGE_SIZE);
-                resetPagination();
+                resetBrowseState();
               }}
             />
           </div>
