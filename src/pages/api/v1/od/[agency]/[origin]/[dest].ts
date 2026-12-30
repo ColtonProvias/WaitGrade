@@ -42,11 +42,7 @@ export const GET: APIRoute = async ({request, params, url}) => {
     rawOrigin,
     rawDest,
   );
-  const trip = resolved?.trip ?? null;
-  const resolvedFeedId = resolved?.resolvedFeedId ?? agency;
-  const originSlug = trip?.originSlug ?? rawOrigin;
-  const destSlug = trip?.destSlug ?? rawDest;
-  if (!trip) {
+  if (!resolved) {
     if (!(await hasEdgeSnapshotMeta(request))) {
       return cachedJsonResponse(
         request,
@@ -56,10 +52,13 @@ export const GET: APIRoute = async ({request, params, url}) => {
     }
     return cachedJsonResponse(
       request,
-      {error: `Alias '${agency}/${originSlug}/${destSlug}' not found`},
+      {error: `Alias '${agency}/${rawOrigin}/${rawDest}' not found`},
       404,
     );
   }
+  const {trip, resolvedFeedId} = resolved;
+  const originSlug = trip.originSlug;
+  const destSlug = trip.destSlug;
 
   if (explicitService) {
     const explicitTier = pickTierFromTrip(trip, explicitService);

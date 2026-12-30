@@ -969,15 +969,13 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
     }
   });
 
-  it('resolves agency-UUIDv4 /api/v1/od/ and /badge/od/ to the agency tier instead of trip.combined', async () => {
-    const odApi =
-      await import('../src/pages/api/v1/od/[agency]/[origin]/[dest].js');
-    const odBadge =
-      await import('../src/pages/badge/od/[agency]/[origin]/[dest].svg.js');
+  const withMultiTierBartFixture = async (
+    run: (bartAgencyId: string) => Promise<void>,
+  ) => {
     const prevIdx = storageState.index;
     const prevEntityIndex = storageState.entityIndex;
+    const prevBytes = new Map(storageState.bytesMap);
     const bartAgencyId = '0000000001001000000000001b';
-
     const mkDay = (hEff: number, grade: 'A' | 'D', count: number) => ({
       countRaw: count,
       countActive: count,
@@ -1078,7 +1076,6 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
       source: 'GTFS',
       sourceKind: 'gtfs',
     };
-
     const spy = await installLazyWasmMock();
     try {
       storageState.entityIndex = {
@@ -1142,10 +1139,27 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
         new Uint8Array([1]),
       );
       mockWasmState.trip = multiTierTrip;
+      await run(bartAgencyId);
+    } finally {
+      spy.mockRestore();
+      mockWasmState.trip = null;
+      storageState.index = prevIdx;
+      storageState.entityIndex = prevEntityIndex;
+      storageState.bytesMap.clear();
+      for (const [k, v] of prevBytes.entries()) {
+        storageState.bytesMap.set(k, v);
+      }
+    }
+  };
 
+  it('resolves agency-UUIDv4 /api/v1/od/ to the agency tier and echoes normalized aliases', async () => {
+    const odApi =
+      await import('../src/pages/api/v1/od/[agency]/[origin]/[dest].js');
+    await withMultiTierBartFixture(async (bartAgencyId) => {
       const apiReq = new Request(
         `https://waitgrade.org/api/v1/od/${bartAgencyId}/%20burlingame%20/%20sunnyvale%20`,
       );
+
       const apiRes = await odApi.GET({
         request: apiReq,
         params: {
@@ -1155,7 +1169,6 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
         },
         url: new URL(apiReq.url),
       } as never);
-      expect(apiRes.status).toBe(200);
       const apiBody = (await apiRes.json()) as {
         selectedService: string;
         selectedTier: {slug: string; summary: {weekdayGrade: string}};
@@ -1165,6 +1178,8 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
           destination: string;
         };
       };
+
+      expect(apiRes.status).toBe(200);
       expect(apiBody.selectedService).toBe('bart');
       expect(apiBody.selectedTier.summary.weekdayGrade).toBe('D');
       expect(apiBody.resolvedFromAlias).toEqual({
@@ -1172,10 +1187,17 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
         origin: 'burlingame',
         destination: 'sunnyvale',
       });
+    });
+  });
 
+  it('resolves agency-UUIDv4 /badge/od/ to the agency tier instead of trip.combined', async () => {
+    const odBadge =
+      await import('../src/pages/badge/od/[agency]/[origin]/[dest].svg.js');
+    await withMultiTierBartFixture(async (bartAgencyId) => {
       const badgeReq = new Request(
         `https://waitgrade.org/badge/od/${bartAgencyId}/burlingame/sunnyvale.svg`,
       );
+
       const badgeRes = await odBadge.GET({
         request: badgeReq,
         params: {
@@ -1185,16 +1207,12 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
         },
         url: new URL(badgeReq.url),
       } as never);
-      expect(badgeRes.status).toBe(200);
       const badgeSvg = await badgeRes.text();
+
+      expect(badgeRes.status).toBe(200);
       expect(badgeSvg).toContain('>D<');
       expect(badgeSvg).not.toContain('>A<');
-    } finally {
-      spy.mockRestore();
-      mockWasmState.trip = null;
-      storageState.index = prevIdx;
-      storageState.entityIndex = prevEntityIndex;
-    }
+    });
   });
 
   it('serves /api/v1/agencies with merged live health and keeps /api/v1/sources backwards-compatible', async () => {
