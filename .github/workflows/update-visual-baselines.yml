@@ -24,6 +24,9 @@ jobs:
       - name: Setup Node.js and dependencies
         uses: ./.github/actions/setup-node-deps
 
+      - name: Setup Nix
+        uses: ./.github/actions/setup-nix
+
       - name: Ensure waitgrade-wasm binary
         uses: ./.github/actions/ensure-rust-binaries
         with:
