@@ -82,9 +82,9 @@ jobs:
           FORCE_PURGE_CACHE: ${{ github.event_name == 'workflow_dispatch' && inputs.purge_cache == true }}
         run: |
           if [ -n "${CLOUDFLARE_ACCOUNT_ID}" ] && { [ -n "${CLOUDFLARE_API_TOKEN}" ] || { [ -n "${R2_ACCESS_KEY_ID}" ] && [ -n "${R2_SECRET_ACCESS_KEY}" ]; }; }; then
-            npm run refresh:gtfs -- --remote-state
+            nix develop path:./nix -c npm run refresh:gtfs -- --remote-state
           else
-            npm run refresh:gtfs
+            nix develop path:./nix -c npm run refresh:gtfs
           fi
           npm run ci:refresh-outcome
 
@@ -263,8 +263,11 @@ jobs:
       - name: Setup Node.js and dependencies
         uses: ./.github/actions/setup-node-deps
 
+      - name: Setup Nix
+        uses: ./.github/actions/setup-nix
+
       - name: Run live-snapshot Vitest parity suites
-        run: npm run test:snapshots
+        run: nix develop path:./nix -c npm run test:snapshots
 
       - name: Generate Cloudflare Worker types, build & verify output
         env:
@@ -272,7 +275,7 @@ jobs:
         run: |
           npm run cf-typegen
           npm run build
-          npm run verify:build
+          nix develop path:./nix -c npm run verify:build
 
       - name: Setup Playwright Chromium (Python)
         uses: ./.github/actions/setup-playwright
