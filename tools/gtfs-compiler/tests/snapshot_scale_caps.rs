@@ -52,6 +52,7 @@ fn edge_hot_path_caps_remain_tight() {
 #[test]
 fn bus_and_rail_scale_caps_have_expected_headroom() {
     const OBSERVED_CHICAGO_GEO_STOPS_BYTES: usize = 2_401_891;
+    const OBSERVED_FRANCE_GEO_STOPS_BYTES: usize = 4_550_801;
     const OBSERVED_NYC_GEO_PLACES_BYTES: usize = 147_419;
     const OBSERVED_SBB_AGENCY_REPORT_BYTES: usize = 484_942;
 
@@ -59,8 +60,9 @@ fn bus_and_rail_scale_caps_have_expected_headroom() {
     const {
         assert!(FEED_ROUTES_MAX_BYTES >= 1024 * 1024);
         assert!(ENTITY_INDEX_MAX_BYTES >= 2 * 1024 * 1024);
-        assert!(GEO_STOPS_MAX_BYTES >= 4 * 1024 * 1024);
+        assert!(GEO_STOPS_MAX_BYTES >= 8 * 1024 * 1024);
         assert!(GEO_STOPS_MAX_BYTES > OBSERVED_CHICAGO_GEO_STOPS_BYTES);
+        assert!(GEO_STOPS_MAX_BYTES > OBSERVED_FRANCE_GEO_STOPS_BYTES);
         assert!(GEO_PLACES_MAX_BYTES >= 256 * 1024);
         assert!(GEO_PLACES_MAX_BYTES > OBSERVED_NYC_GEO_PLACES_BYTES);
         assert!(AGENCY_REPORT_MAX_BYTES >= 1024 * 1024);
