@@ -23,14 +23,19 @@ let wasmCacheGeneration = 0;
 let wasmImportanceSyncedAt = 0;
 let wasmImportanceEvaluator: WasmShardEvaluator | null = null;
 
-function resetWasmCaches(evaluator: WasmShardEvaluator): void {
+/** Forgets what the host knows about the evaluator's caches, without calling into it. */
+function resetWasmBookkeeping(): void {
   wasmCacheGeneration += 1;
-  evaluator.clearShards();
   wasmShardExpiry.clear();
   wasmTransferRegionExpiry.clear();
   wasmTransferGraphExpiry = 0;
   wasmImportanceSyncedAt = 0;
   wasmImportanceEvaluator = null;
+}
+
+function resetWasmCaches(evaluator: WasmShardEvaluator): void {
+  resetWasmBookkeeping();
+  evaluator.clearShards();
 }
 
 function handleWasmLoadError(
@@ -138,8 +143,21 @@ async function ensureBatchResident(
 
 export {selectTransferRegionsForFeeds} from '../core/feed-routing.js';
 
-/** Lazily instantiates and caches the singleton WASM shard evaluator. */
+/**
+ * Lazily instantiates and caches the singleton WASM shard evaluator, replacing
+ * it once it has trapped (see {@link WasmShardEvaluator.trap}).
+ */
 export async function getWasmEvaluator(): Promise<WasmShardEvaluator | null> {
+  const pending = wasmEvaluatorPromise;
+  if (pending) {
+    const current = await pending.catch(() => null);
+    // A concurrent request may already have replaced it.
+    if (current?.trap && wasmEvaluatorPromise === pending) {
+      logEdgeEvent('wasm_trap_error', {error: current.trap.message});
+      wasmEvaluatorPromise = null;
+      resetWasmBookkeeping();
+    }
+  }
   if (!wasmEvaluatorPromise) {
     wasmEvaluatorPromise = WasmShardEvaluator.fromModule(
       waitgradeWasmModule,
