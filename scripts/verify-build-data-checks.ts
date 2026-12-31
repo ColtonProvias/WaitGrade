@@ -9,6 +9,7 @@ import {
   idBucketPrefixBits,
   isValidIdBucketCount,
 } from '../src/core/id-buckets.js';
+import {GEO_PLACES_MAX_BYTES} from './build-geo-gazetteer.js';
 
 /** Map of relative `data/v1` paths to manifest metadata entries. */
 export type ManifestFiles = Readonly<Record<string, unknown>>;
@@ -138,7 +139,7 @@ export function verifyGeoData(ctx: DataCtx): void {
     const [pPath, pd] = requireJson<{
       region?: string;
       places?: Array<{lat?: number; lon?: number; key?: string}>;
-    }>(ctx, rm.placesFile, 'geo places file', 150 * 1024);
+    }>(ctx, rm.placesFile, 'geo places file', GEO_PLACES_MAX_BYTES);
     if (
       pd.region !== regId ||
       !Array.isArray(pd.places) ||

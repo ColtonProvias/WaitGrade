@@ -475,7 +475,7 @@ fn compile_mini_gtfs_fixture_deterministic() {
     assert!(waitgrade_core::entity_id::is_canonical_entity_id(mini_eid));
     let mini_rel = format!("agencies/{mini_eid}.json");
     let mini_report_bytes = fs::read(compile_out.join(&mini_rel)).expect("read mini agency report");
-    assert!(mini_report_bytes.len() <= 150 * 1024);
+    assert!(mini_report_bytes.len() <= AGENCY_REPORT_MAX_BYTES);
     assert_eq!(
         mini_report_bytes,
         fs::read(compile_out_b.join(&mini_rel)).expect("read mini agency report B"),

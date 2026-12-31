@@ -24,7 +24,7 @@ pub const CLIENT_INDEX_MAX_BYTES: usize = 500 * 1024;
 pub const GEO_STOPS_MAX_BYTES: usize = 4 * 1024 * 1024;
 
 /// Maximum byte size of a regional geo places shard (`geo/<region>.places.json`).
-pub const GEO_PLACES_MAX_BYTES: usize = 150 * 1024;
+pub const GEO_PLACES_MAX_BYTES: usize = 256 * 1024;
 
 /// Maximum byte size of the edge hot-path geo lookup index (`geo/index.json`).
 pub const GEO_INDEX_MAX_BYTES: usize = 50 * 1024;

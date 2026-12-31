@@ -633,6 +633,8 @@ pub(crate) struct GeoPlaceEntryOut {
     pub(crate) lon: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) aliases: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) population: Option<u32>,
 }
 
 #[derive(Serialize)]
@@ -719,6 +721,19 @@ fn parse_places_tsv(path: &Path) -> Result<Vec<GeoPlaceEntryOut>, String> {
                 Some(list)
             }
         });
+        let population = match cols.get(7).map(|raw_pop| raw_pop.trim()) {
+            None | Some("") | Some("0") => None,
+            Some(raw_pop) => {
+                let parsed: u32 = raw_pop.parse().map_err(|e| {
+                    format!(
+                        "{}:{}: invalid population '{raw_pop}': {e}",
+                        path.display(),
+                        idx + 1
+                    )
+                })?;
+                (parsed > 0).then_some(parsed)
+            }
+        };
         out.push(GeoPlaceEntryOut {
             kind,
             key,
@@ -727,6 +742,7 @@ fn parse_places_tsv(path: &Path) -> Result<Vec<GeoPlaceEntryOut>, String> {
             lat: round_to(lat, 5),
             lon: round_to(lon, 5),
             aliases,
+            population,
         });
     }
     Ok(out)
@@ -2682,7 +2698,9 @@ mod tests {
             parsed[0].aliases,
             Some(vec!["SF Mission".to_string(), "Mission".to_string()])
         );
+        assert_eq!(parsed[0].population, None);
         assert_eq!(parsed[1].aliases, None);
+        assert_eq!(parsed[1].population, None);
 
         let bad = tmp_root.join("bad.tsv");
         fs::write(
@@ -2692,6 +2710,51 @@ mod tests {
         )
         .expect("write bad tsv");
         assert!(parse_places_tsv(&bad).is_err());
+
+        let _ = fs::remove_dir_all(&tmp_root);
+    }
+
+    #[test]
+    fn parse_places_tsv_handles_optional_population_and_serializes_cleanly() {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("time")
+            .as_nanos();
+        let tmp_root = std::env::temp_dir().join(format!("wg-places-pop-{nanos}"));
+        fs::create_dir_all(&tmp_root).expect("mkdir");
+        let good = tmp_root.join("pop.tsv");
+        fs::write(
+            &good,
+            "kind\tkey\tlabel\tregion\tlat\tlon\taliases\tpopulation\n\
+             city\tbrooklyn\tBrooklyn, NY\tnyc\t40.6782\t-73.9442\tKings\t2736074\n\
+             neighborhood\tdowntown\tDowntown\tnyc\t40.7128\t-74.0060\t\t0\n\
+             zip\t10001\t10001 · New York, NY\tnyc\t40.7506\t-73.9972\t\t\n",
+        )
+        .expect("write pop tsv");
+
+        let parsed = parse_places_tsv(&good).expect("parse pop tsv");
+        assert_eq!(parsed.len(), 3);
+        assert_eq!(parsed[0].population, Some(2_736_074));
+        assert_eq!(parsed[1].population, None);
+        assert_eq!(parsed[2].population, None);
+
+        let with_pop = serde_json::to_value(&parsed[0]).expect("serialize with population");
+        assert_eq!(with_pop["population"], 2_736_074);
+        let without_pop = serde_json::to_value(&parsed[1]).expect("serialize without population");
+        assert!(without_pop.get("population").is_none());
+
+        let bad = tmp_root.join("bad-pop.tsv");
+        fs::write(
+            &bad,
+            "kind\tkey\tlabel\tregion\tlat\tlon\taliases\tpopulation\n\
+             city\tbrooklyn\tBrooklyn, NY\tnyc\t40.6782\t-73.9442\t\tabc\n",
+        )
+        .expect("write bad pop tsv");
+        let err = parse_places_tsv(&bad).expect_err("reject invalid population");
+        assert!(
+            err.contains("bad-pop.tsv:2: invalid population 'abc'"),
+            "{err}"
+        );
 
         let _ = fs::remove_dir_all(&tmp_root);
     }

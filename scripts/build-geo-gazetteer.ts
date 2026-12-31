@@ -51,7 +51,10 @@ import {
   type AdminBoundaryRecord,
 } from './geo/fetch-wof.js';
 
-const REGION_PLACES_SOFT_CAP_BYTES = 144 * 1024;
+/** Maximum allowed byte size for each compiled regional `geo/<region>.places.json` artifact. */
+export const GEO_PLACES_MAX_BYTES = 256 * 1024;
+
+const REGION_PLACES_SOFT_CAP_BYTES = 240 * 1024;
 
 /** Loads curated places from `config/geo/curated-places.cue` via CUE export. */
 export function loadCuratedPlaces(repoRoot = REPO_ROOT): GeoPlaceEntry[] {
@@ -77,7 +80,7 @@ function toCandidate(entry: GeoPlaceEntry, minDistKm = 0): CandidatePlace {
     isCurated: true,
     isIndexedCity: true,
     isZcta: false,
-    population: 1_000_000,
+    population: entry.population ?? (entry.kind === 'city' ? 1_000_000 : 0),
     minDistKm,
   };
 }
@@ -136,6 +139,7 @@ function toGeoPlaceEntry(p: CandidatePlace): GeoPlaceEntry {
     lat: p.lat,
     lon: p.lon,
     ...(p.aliases && p.aliases.length > 0 ? {aliases: p.aliases} : {}),
+    ...(p.population > 0 ? {population: Math.round(p.population)} : {}),
   };
 }
 
@@ -193,9 +197,9 @@ function capRegionPlacesByJsonBudget(
   }
   const kept = [...curated, ...nonCurated.slice(0, lo)];
   const finalBytes = measureBytes(kept);
-  if (finalBytes > 150 * 1024) {
+  if (finalBytes > GEO_PLACES_MAX_BYTES) {
     throw new Error(
-      `Region ${region} places JSON exceeds 150 KB cap (${finalBytes} bytes)`,
+      `Region ${region} places JSON exceeds ${GEO_PLACES_MAX_BYTES / 1024} KB cap (${finalBytes} bytes)`,
     );
   }
   return kept;
@@ -298,6 +302,31 @@ async function buildWofBoundaries(
 }
 
 /**
+ * Formats gazetteer place rows as a deterministic 8-column TSV with an optional
+ * trailing `population` column (blank when non-positive, rounded integer when positive).
+ */
+export function formatPlacesTsv(rows: readonly CandidatePlace[]): string {
+  const lines = ['kind\tkey\tlabel\tregion\tlat\tlon\taliases\tpopulation'];
+  for (const r of sortPlaces(rows)) {
+    const aliasesCol = r.aliases ? r.aliases.map(cleanTsvField).join('|') : '';
+    const popCol = r.population > 0 ? String(Math.round(r.population)) : '';
+    lines.push(
+      [
+        r.kind,
+        cleanTsvField(r.key),
+        cleanTsvField(r.label),
+        r.region,
+        String(r.lat),
+        String(r.lon),
+        aliasesCol,
+        popCol,
+      ].join('\t'),
+    );
+  }
+  return `${lines.join('\n')}\n`;
+}
+
+/**
  * Builds deterministic `.cache/geo/places.tsv` and `.cache/geo/admin-boundaries.json`
  * from `config/geo/curated-places.cue`, GeoNames/Census postal datasets, and WOF polygons.
  */
@@ -367,24 +396,8 @@ export async function buildGeoGazetteer(refresh = false): Promise<void> {
     );
   }
 
-  const lines = ['kind\tkey\tlabel\tregion\tlat\tlon\taliases'];
-  for (const r of sortPlaces(finalRows)) {
-    const aliasesCol = r.aliases ? r.aliases.map(cleanTsvField).join('|') : '';
-    lines.push(
-      [
-        r.kind,
-        cleanTsvField(r.key),
-        cleanTsvField(r.label),
-        r.region,
-        String(r.lat),
-        String(r.lon),
-        aliasesCol,
-      ].join('\t'),
-    );
-  }
-
   const tsvPath = join(cacheDir, 'places.tsv');
-  writeFileSync(tsvPath, `${lines.join('\n')}\n`, 'utf-8');
+  writeFileSync(tsvPath, formatPlacesTsv(finalRows), 'utf-8');
   console.log(
     `[build-geo-gazetteer] Wrote ${finalRows.length} total places -> ${tsvPath}`,
   );

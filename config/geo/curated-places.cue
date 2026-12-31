@@ -3,13 +3,14 @@
 package geo
 
 #CuratedPlace: {
-	kind:     "city" | "neighborhood" | "landmark" | "zip" | "fsa" | "postal"
-	key:      string & !=""
-	label:    string & !=""
-	region:   string & !=""
-	lat:      number & >=-90 & <=90
-	lon:      number & >=-180 & <=180
-	aliases?: [...(string & !="")]
+	kind:        "city" | "neighborhood" | "landmark" | "zip" | "fsa" | "postal"
+	key:         string & !=""
+	label:       string & !=""
+	region:      string & !=""
+	lat:         number & >=-90 & <=90
+	lon:         number & >=-180 & <=180
+	aliases?:    [...(string & !="")]
+	population?: int & >=0
 }
 
 curatedPlaces: [...#CuratedPlace] & [

@@ -72,6 +72,7 @@ export interface GeoPlaceEntry {
   lat: number;
   lon: number;
   aliases?: string[];
+  population?: number;
 }
 
 /** Regional gazetteer bundle (`v1/geo/<region>.places.json`) for client-side place resolution. */
