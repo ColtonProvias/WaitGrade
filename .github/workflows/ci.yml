@@ -146,8 +146,8 @@ jobs:
           REASSEMBLE_REQUIRED: ${{ steps.prod_changes.outputs.reassemble_required }}
         run: |
           if [ "${IS_DISPATCH}" = "true" ] || [ "${REASSEMBLE_REQUIRED}" = "true" ]; then
-            npm run refresh:gtfs -- --only-missing
-            npm run compile:shards
+            nix develop path:./nix -c npm run refresh:gtfs -- --only-missing
+            nix develop path:./nix -c npm run compile:shards
           fi
           npm run build:fixtures -- --shard-only
           npm run publish:r2 -- --dry-run
@@ -189,14 +189,14 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           git fetch --no-tags --depth=1 origin "$BASE_SHA"
-          npm run ci:check-changed-feeds -- --base-sha "$BASE_SHA"
+          nix develop path:./nix -c npm run ci:check-changed-feeds -- --base-sha "$BASE_SHA"
 
       - name: Build Worker bundle & verify build/deploy guardrails
         env:
           WAITGRADE_SNAPSHOT_MODE: ${{ github.event_name == 'pull_request' && 'synthetic' || 'live' }}
           WAITGRADE_CONFIG_JSON: ${{ github.event_name == 'pull_request' && '.cache/synthetic-gtfs/exported-config.json' || '' }}
           WAITGRADE_SKIP_ENSURE_WASM: '1'
-        run: npm run verify -- --only build-check
+        run: nix develop path:./nix -c npm run verify -- --only build-check
 
       - name: Upload prebuilt Cloudflare Worker output
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

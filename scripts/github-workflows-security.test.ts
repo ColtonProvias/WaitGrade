@@ -414,4 +414,94 @@ describe('.github workflows and composite actions security hardening', () => {
     );
     expect(yml).toContain('Visual Diff (Components & Pages, 4 Viewports)');
   });
+
+  it('wraps CUE-invoking npm scripts in nix develop and installs Nix in their jobs', () => {
+    const cueScripts = [
+      'npm run build:geo',
+      'npm run refresh:gtfs',
+      'npm run compile:shards',
+      'npm run ci:check-changed-feeds',
+      'npm run verify -- --only build-check',
+      'npm run verify:build',
+      'npm run test:snapshots',
+    ];
+    const nixPrefix = 'nix develop path:./nix -c ';
+    const files = [...listWorkflowFiles(), ...listActionFiles()];
+    const unwrappedViolations: string[] = [];
+
+    for (const file of files) {
+      const lines = readFileSync(file, 'utf-8').split(/\r?\n/);
+      let inRunBlock = false;
+      let runIndent = 0;
+
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        const trimmed = line.trim();
+        let commandLine: string | null = null;
+
+        if (inRunBlock) {
+          if (trimmed === '') {
+            continue;
+          }
+          const indent = line.search(/\S/);
+          if (indent > runIndent) {
+            commandLine = trimmed;
+          } else {
+            inRunBlock = false;
+          }
+        }
+
+        if (commandLine === null) {
+          const match = line.match(/^(\s*)(?:-\s*)?run:\s*(.*)$/);
+          if (!match) {
+            continue;
+          }
+          const [, indentStr, rest] = match;
+          if (/^[|>][+-]?$/.test(rest.trim())) {
+            inRunBlock = true;
+            runIndent = indentStr.length;
+            continue;
+          }
+          commandLine = rest.trim();
+        }
+
+        if (commandLine.startsWith('#')) {
+          continue;
+        }
+        const matchedScript = cueScripts.find((cmd) =>
+          commandLine.includes(cmd),
+        );
+        if (matchedScript && !commandLine.startsWith(nixPrefix)) {
+          unwrappedViolations.push(`${file}:${i + 1}: ${commandLine}`);
+        }
+      }
+    }
+
+    const missingSetupNix: string[] = [];
+    for (const workflowName of ['ci.yml', 'refresh-gtfs.yml']) {
+      const content = readFileSync(join(WORKFLOWS_DIR, workflowName), 'utf-8');
+      const jobsStart = content.indexOf('\njobs:\n');
+      expect(jobsStart).toBeGreaterThan(-1);
+      const jobBlocks = content
+        .slice(jobsStart + '\njobs:\n'.length)
+        .split(/\n(?= {2}[a-zA-Z0-9_-]+:\s*$)/m);
+
+      for (const block of jobBlocks) {
+        const headerMatch = block.match(/^ {2}([a-zA-Z0-9_-]+):\s*$/m);
+        if (!headerMatch) {
+          continue;
+        }
+        const jobName = headerMatch[1];
+        const needsNix =
+          cueScripts.some((cmd) => block.includes(cmd)) ||
+          block.includes('./.github/actions/setup-live-baseline');
+        if (needsNix && !block.includes('./.github/actions/setup-nix')) {
+          missingSetupNix.push(`${workflowName}#${jobName}`);
+        }
+      }
+    }
+
+    expect(unwrappedViolations).toEqual([]);
+    expect(missingSetupNix).toEqual([]);
+  });
 });
