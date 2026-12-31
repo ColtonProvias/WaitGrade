@@ -6,6 +6,7 @@ import {
 import type {DisplayGrade, GeoPlaceEntry, RegionId} from '../core/types.js';
 import {
   type LookupStationOption,
+  normalizePlacePopulation,
   quantizeCoord,
   scoreGeoPlaceMatch,
 } from './client-index.js';
@@ -164,7 +165,7 @@ export function buildUnifiedSuggestions(
           .map((place) => ({
             opt: {kind: 'place', place} as UnifiedLookupOption,
             score: scoreGeoPlaceMatch(place, q),
-            population: place.population ?? 0,
+            population: normalizePlacePopulation(place.population),
             label: place.label,
           }))
           .filter((item) => item.score > 0)

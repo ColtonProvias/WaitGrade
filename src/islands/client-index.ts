@@ -407,18 +407,26 @@ function placeMatchesAllTokens(
 }
 
 /**
+ * Normalizes an optional place population to a finite non-negative number (`0` for missing, non-positive, or non-finite values).
+ */
+export function normalizePlacePopulation(population?: number): number {
+  return population !== undefined &&
+    Number.isFinite(population) &&
+    population > 0
+    ? population
+    : 0;
+}
+
+/**
  * Returns a bounded `[0, 0.99]` log-scale population tie-breaker bonus for gazetteer ranking.
  * Non-finite, missing, or non-positive populations return `0`.
  */
 export function computePlacePopulationBonus(population?: number): number {
-  if (
-    population === undefined ||
-    !Number.isFinite(population) ||
-    population <= 0
-  ) {
+  const normalized = normalizePlacePopulation(population);
+  if (normalized === 0) {
     return 0;
   }
-  return Math.min(0.99, Math.log10(population + 1) / 10);
+  return Math.min(0.99, Math.log10(normalized + 1) / 10);
 }
 
 /**
@@ -439,6 +447,7 @@ export function scoreGeoPlaceMatch(
   const regionBonus =
     preferredRegion && place.region === preferredRegion ? 60 : 0;
   const kindBonus = PLACE_KIND_PRIORITY[place.kind] ?? 1;
+  // Capped at 0.99 so population never overrides 1-pt kind priority or 10+-pt match tiers.
   const popBonus = computePlacePopulationBonus(place.population);
   const tieBonus = metroBonus + regionBonus + kindBonus + popBonus;
 
@@ -518,18 +527,8 @@ export function resolveBestGeoPlace(
     if (score > 0 && score === bestScore && best) {
       const placeIsMetro = place.region !== 'national';
       const bestIsMetro = best.region !== 'national';
-      const placePop =
-        place.population !== undefined &&
-        Number.isFinite(place.population) &&
-        place.population > 0
-          ? place.population
-          : 0;
-      const bestPop =
-        best.population !== undefined &&
-        Number.isFinite(best.population) &&
-        best.population > 0
-          ? best.population
-          : 0;
+      const placePop = normalizePlacePopulation(place.population);
+      const bestPop = normalizePlacePopulation(best.population);
       if (
         (placeIsMetro && !bestIsMetro) ||
         (placeIsMetro === bestIsMetro &&

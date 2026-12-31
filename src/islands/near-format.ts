@@ -12,6 +12,7 @@ import {
   type LookupStationOption,
   isPostalCodeQuery,
   looksLikeStreetAddress,
+  normalizePlacePopulation,
   quantizeCoord,
   scoreGeoPlaceMatch,
   snapNearRadiusM,
@@ -509,7 +510,8 @@ export function rankNearPlaceSuggestions(
         b.score - a.score ||
         Number(b.place.region !== 'national') -
           Number(a.place.region !== 'national') ||
-        (b.place.population ?? 0) - (a.place.population ?? 0) ||
+        normalizePlacePopulation(b.place.population) -
+          normalizePlacePopulation(a.place.population) ||
         a.place.label.localeCompare(b.place.label),
     )
     .slice(0, MAX_PLACE_SUGGESTIONS)

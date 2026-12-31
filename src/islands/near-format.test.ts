@@ -46,4 +46,36 @@ describe('rankNearPlaceSuggestions', () => {
     // Assert
     expect(result).toEqual([BROOKLYN_MD, BROOKLYN_NY]);
   });
+
+  it('normalizes NaN and negative populations to 0 before alphabetical tie-breaking', () => {
+    // Arrange
+    const bPlace: GeoPlaceEntry = {
+      kind: 'city',
+      key: 'springfield-oh',
+      label: 'Springfield, OH',
+      region: 'nyc',
+      lat: 39.9,
+      lon: -83.8,
+      population: Number.NaN,
+    };
+    const aPlace: GeoPlaceEntry = {
+      kind: 'city',
+      key: 'springfield-il',
+      label: 'Springfield, IL',
+      region: 'chicago',
+      lat: 39.78,
+      lon: -89.65,
+      population: -100,
+    };
+
+    // Act
+    const result = rankNearPlaceSuggestions(
+      [bPlace, aPlace],
+      'Springfield',
+      undefined,
+    );
+
+    // Assert
+    expect(result).toEqual([aPlace, bPlace]);
+  });
 });
