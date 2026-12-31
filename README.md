@@ -72,16 +72,17 @@ decision record. Three supported paths:
 
 ## Commands
 
-Local checks run inside `nix develop` (or with the tools installed manually):
-Node.js, Rust with the `wasm32-unknown-unknown` target (`rust-toolchain.toml`),
-Cap'n Proto (`capnp`), CUE (`cue`), `ruff`, `cargo-deny`, and `cargo-machete`
-all come from the flake. The visual and accessibility suites need Playwright's
-Chromium for the installed `@playwright/test` (`npx playwright install
-chromium`, which also installs the headless shell). `npm run verify:e2e` uses
-Python Playwright with its own Chromium (the flake's Python 3.12 includes
-`playwright`; run `playwright install chromium`). CI also checks Rust
-dependencies for RustSec advisories, licenses, and sources with
-`cargo deny check advisories licenses sources` (configured in `deny.toml`).
+Local checks run inside `nix develop path:./nix` (or with the tools installed
+manually): Node.js, Rust with the `wasm32-unknown-unknown` target
+(`rust-toolchain.toml`), Cap'n Proto (`capnp`), CUE (`cue`), `ruff`,
+`cargo-deny`, and `cargo-machete` all come from the flake. The visual and
+accessibility suites need Playwright's Chromium for the installed
+`@playwright/test` (`npx playwright install chromium`, which also installs the
+headless shell). `npm run verify:e2e` uses Python Playwright with its own
+Chromium from a pip venv (`playwright==1.66.1`, not Nix-provided; run
+`playwright install chromium`). CI also checks Rust dependencies for RustSec
+advisories, licenses, and sources with `cargo deny check advisories licenses
+sources` (configured in `deny.toml`).
 
 ```bash
 npm install                     # Install dependencies

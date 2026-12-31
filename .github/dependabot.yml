@@ -1,7 +1,8 @@
 # Weekly dependency updates with a 7-day cooldown on new releases
 # (security updates are never delayed). For npm and Cargo, minor and patch
 # updates are grouped into one pull request and major updates arrive
-# individually; GitHub Actions updates are grouped into one pull request.
+# individually; GitHub Actions and Nix flake inputs are each grouped into
+# one pull request, and the Dev Container is updated weekly.
 version: 2
 updates:
   - package-ecosystem: 'npm'
@@ -42,6 +43,29 @@ updates:
     groups:
       github-actions:
         patterns: ['*']
+    commit-message:
+      prefix: 'chore'
+      include: 'scope'
+
+  - package-ecosystem: 'nix'
+    directory: '/nix'
+    schedule:
+      interval: 'weekly'
+    cooldown:
+      default-days: 7
+    groups:
+      nix-inputs:
+        patterns: ['*']
+    commit-message:
+      prefix: 'chore'
+      include: 'scope'
+
+  - package-ecosystem: 'devcontainers'
+    directory: '/'
+    schedule:
+      interval: 'weekly'
+    cooldown:
+      default-days: 7
     commit-message:
       prefix: 'chore'
       include: 'scope'
