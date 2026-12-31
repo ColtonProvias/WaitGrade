@@ -20,3 +20,5 @@ test-results/
 __pycache__/
 *.pyc
 src/core/wasm/waitgrade_wasm.wasm
+.direnv/
+.rustup/

@@ -32,8 +32,7 @@ TL;DR:
 
 - [flake.nix](../../flake.nix) and [flake.lock](../../flake.lock) own the
   system toolchain.
-- Rust comes from oxalica/rust-overlay via
-  `rust-bin.fromRustupToolchainFile`, reading
+- Rust comes from nixpkgs `rustup`, which reads
   [rust-toolchain.toml](../../rust-toolchain.toml) as the single source of
   truth rather than duplicating the version in the flake.
 - `flake.lock` is the version pin; tools follow nixpkgs unless an override
@@ -41,12 +40,15 @@ TL;DR:
 - Dependabot updates flake inputs (`nix` ecosystem) and the Dev Container
   feature (`devcontainers` ecosystem); moving to the next NixOS release
   branch is a manual bump.
-- Node.js 22 from nixpkgs `nodejs_22`.
+- Node.js from nixpkgs `nodejs`.
 - CUE from nixpkgs, removing the tarball + SHA-256 dance from CI.
 - `capnp` from nixpkgs, removing the unpinned `apt` install.
 - ruff, `cargo-deny`, and `cargo-machete` from nixpkgs.
 - Python 3.12 with a pip venv for `playwright==1.66.1`.
 - `just`, actionlint, `git`, and `jq` from nixpkgs.
+- Temporary: flake lives in `nix/` and is used as `path:./nix` until a Nix
+  release includes NixOS/nix#16997 (sha256 repo support); then move it to
+  the root and use rust-overlay.
 - npm and [package-lock.json](../../package-lock.json) remain the source of
   truth for JS dependencies.
 - Playwright browsers and workerd stay npm-managed; Nix does not package
