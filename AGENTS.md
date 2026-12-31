@@ -140,12 +140,12 @@ authoritative sources, and verification workflow for contributors and agents.
   `build`, `preview`, and visual-site builds (set `WAITGRADE_SKIP_ENSURE_WASM=1`
   for a prebuilt artifact), **but `npm test` does not run `ensure-wasm.ts`** —
   run `npm run build:wasm` first on a cold clone.
-- **Local CI tool prerequisites:** `capnp`, CUE v0.18.0 (`cue` on `PATH` or
-  prefix `PATH="$HOME/.local/bin:$PATH"` for `~/.local/bin/cue`), `ruff` 0.17.8,
-  Rust `wasm32-unknown-unknown` target (pinned in `rust-toolchain.toml`),
-  `cargo-deny`, `cargo-machete` 0.10.1, Playwright Chromium
-  (`npx playwright install chromium`, including `chromium_headless_shell`), and
-  Python `playwright==1.66.1` for `verify:e2e`. Without `cue`, `config:vet`,
+- **Local CI tool prerequisites:** run `nix develop` (or `direnv allow`);
+  the toolchain is pinned in `flake.nix` (decision in ADR 0023). Without
+  Nix, install `capnp`, CUE, `ruff`, `cargo-deny`, and `cargo-machete`
+  manually. Playwright Chromium (`npx playwright install chromium`, including
+  `chromium_headless_shell`) and Python `playwright==1.66.1` for `verify:e2e`
+  are npm/pip-managed, not Nix-provided. Without `cue`, `config:vet`,
   `fixture`, and 7 CUE-backed Vitest suites fail (negative `cue vet` tests
   surface an opaque boolean assertion).
 - **Runtime & process hygiene:** Run slow gates (`cargo test --workspace`,
