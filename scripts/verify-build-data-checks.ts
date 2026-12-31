@@ -9,7 +9,11 @@ import {
   idBucketPrefixBits,
   isValidIdBucketCount,
 } from '../src/core/id-buckets.js';
-import {GEO_PLACES_MAX_BYTES} from './build-geo-gazetteer.js';
+import {
+  GEO_INDEX_MAX_BYTES,
+  GEO_PLACES_MAX_BYTES,
+  GEO_STOPS_MAX_BYTES,
+} from './snapshot-caps.js';
 
 /** Map of relative `data/v1` paths to manifest metadata entries. */
 export type ManifestFiles = Readonly<Record<string, unknown>>;
@@ -100,13 +104,13 @@ export function verifyGeoData(ctx: DataCtx): void {
     ctx,
     'geo/index.json',
     'geo/index.json',
-    50 * 1024,
+    GEO_INDEX_MAX_BYTES,
   );
   for (const [regId, rm] of Object.entries(geo.regions ?? {})) {
     const [sPath, sd] = requireJson<{
       region?: string;
       stops?: Array<Record<string, unknown>>;
-    }>(ctx, rm.stopsFile, 'geo stops file', 4 * 1024 * 1024);
+    }>(ctx, rm.stopsFile, 'geo stops file', GEO_STOPS_MAX_BYTES);
     if (
       sd.region !== regId ||
       !Array.isArray(sd.stops) ||
