@@ -56,20 +56,32 @@ routing architecture:
   badges, OpenGraph PNG cards, CORS JSON endpoints (incl. `/api/v1/agencies`
   and `/api/v1/sources`), crawler policy & custom 404 page
 
+## Development environment
+
+The system toolchain is provided by a Nix flake ([`nix/flake.nix`](./nix/flake.nix));
+see [ADR 0023](./docs/adr/0023-nix-flake-developer-environment.md) for the
+decision record. Three supported paths:
+
+- **Nix + direnv (recommended):** install [Nix](https://nixos.org), then
+  `direnv allow` (or run `nix develop path:./nix` manually).
+- **Dev Container / Codespaces:** open the repo in a dev container; the Nix
+  feature and `postCreateCommand` set everything up with zero local install.
+- **Manual fallback:** install the tools listed in
+  [`AGENTS.md`](./AGENTS.md) ("Local CI tool prerequisites") yourself; the
+  flake is the source of truth for versions.
+
 ## Commands
 
-Local checks need the same tools CI installs: Node 22; Rust stable with the
-`wasm32-unknown-unknown` target (`rustup target add wasm32-unknown-unknown`);
-Cap'n Proto (`capnp`); and CUE v0.18.0 as `cue` on your `PATH` or at
-`~/.local/bin/cue` (used by `npm run config:vet`, the compile commands, and
-`npm test`). The visual and accessibility suites need Playwright's Chromium for
-the installed `@playwright/test` (`npx playwright install chromium`, which also
-installs the headless shell). `npm run verify:e2e` uses Python Playwright with
-its own Chromium (`pip install playwright`, then `playwright install chromium`,
-ideally in a virtual environment). CI also checks Rust dependencies for RustSec
-advisories, licenses, and sources with `cargo deny check advisories licenses sources`
-(configured in `deny.toml`); to run it locally, install `cargo-deny`
-(`cargo install --locked cargo-deny` or `brew install cargo-deny`).
+Local checks run inside `nix develop` (or with the tools installed manually):
+Node.js, Rust with the `wasm32-unknown-unknown` target (`rust-toolchain.toml`),
+Cap'n Proto (`capnp`), CUE (`cue`), `ruff`, `cargo-deny`, and `cargo-machete`
+all come from the flake. The visual and accessibility suites need Playwright's
+Chromium for the installed `@playwright/test` (`npx playwright install
+chromium`, which also installs the headless shell). `npm run verify:e2e` uses
+Python Playwright with its own Chromium (the flake's Python 3.12 includes
+`playwright`; run `playwright install chromium`). CI also checks Rust
+dependencies for RustSec advisories, licenses, and sources with
+`cargo deny check advisories licenses sources` (configured in `deny.toml`).
 
 ```bash
 npm install                     # Install dependencies

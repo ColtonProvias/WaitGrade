@@ -1,0 +1,21 @@
+{
+  "name": "WaitGrade",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
+  "features": {
+    "ghcr.io/devcontainers/features/nix:1": {
+      "extraNixConf": "experimental-features = nix-command flakes"
+    }
+  },
+  "postCreateCommand": "nix develop path:./nix -c npm ci && nix develop path:./nix -c npx playwright install --with-deps chromium",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "bbenoist.Nix",
+        "astro-build.astro-vscode",
+        "bradlc.vscode-tailwindcss",
+        "esbenp.prettier-vscode",
+        "dbaeumer.vscode-eslint"
+      ]
+    }
+  }
+}
