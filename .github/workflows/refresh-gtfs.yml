@@ -22,6 +22,9 @@ permissions:
 jobs:
   refresh:
     name: Refresh Feeds (--auto-date) & Assemble Snapshots
+    # Forks have none of the deploy secrets, so run only in the upstream
+    # repository. Every other job needs this one, so they skip on forks too.
+    if: github.repository == 'ColtonProvias/WaitGrade'
     runs-on: ubuntu-latest
     concurrency:
       group: refresh-gtfs-pipeline
