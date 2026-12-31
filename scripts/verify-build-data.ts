@@ -9,6 +9,7 @@ import {listIdBuckets} from '../src/core/id-buckets.js';
 import {
   AGENCY_REPORT_MAX_BYTES,
   CLIENT_INDEX_MAX_BYTES,
+  ENTITY_INDEX_MAX_BYTES,
   FEATURED_TRIPS_MAX_BYTES,
   ID_BUCKET_MAX_BYTES,
   INDEX_JSON_MAX_BYTES,
@@ -154,7 +155,7 @@ function verifyCoreIndexes(ctx: DataCtx): void {
     lines?: Record<string, unknown>;
     locations?: Record<string, unknown>;
     locationAliases?: Record<string, string>;
-  }>(ctx, 'entity-index.json', 'entity-index.json');
+  }>(ctx, 'entity-index.json', 'entity-index.json', ENTITY_INDEX_MAX_BYTES);
   const sampleLocationUuid = Object.values(entity.locationAliases ?? {})[0];
   const validEntity =
     entity.schemaVersion === 1 &&
