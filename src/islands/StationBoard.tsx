@@ -409,12 +409,8 @@ export function StationBoard({
     selectedServices,
   ]);
 
-  const waitWord = (g: string, plural = 'departures') => {
-    if (g === '—') {
-      return `0 ${plural}`;
-    }
-    return GRADE_META[baseGradeKey(g)].feel;
-  };
+  const waitWord = (g: string, plural = 'departures') =>
+    g === '—' ? `0 ${plural}` : GRADE_META[baseGradeKey(g)].feel;
 
   const allVisibleExpanded =
     visibleLines.length > 0 &&
@@ -713,12 +709,14 @@ export function StationBoard({
                 const rowNouns = modeNounsForModes([row.mode]);
                 const wdCue = formatAvgWaitCue(row.wdHEff);
                 const weCue = formatAvgWaitCue(row.weHEff);
-                const wdStr =
-                  row.wdHEff === null
-                    ? `0 weekday ${rowNouns.plural}`
-                    : `every ~${Math.round(row.wdHEff)}m eff.${wdCue ? ` (${wdCue})` : ''} weekday`;
-                const metaLine = `${row.operator} · ${row.tier} · ${fmtKm(row.distanceKm)} · ${row.durMin ? `~${fmtDur(row.durMin)} ride · ` : ''}${row.wdGrade === '—' ? `Weekends only (every ~${Math.round(row.weHEff ?? 0)}m eff.${weCue ? ` (${weCue})` : ''})` : row.weGrade === '—' ? `Weekdays only (0 weekend ${rowNouns.plural})` : `${wdStr} · ${waitWord(row.wdGrade, rowNouns.plural)}`}`;
-
+                const wdStr = row.wdHEff === null ? `0 weekday ${rowNouns.plural}`
+                  : `every ~${Math.round(row.wdHEff)}m eff.${wdCue ? ` (${wdCue})` : ''} weekday`;
+                const scheduleCopy = row.wdGrade === '—' && row.weGrade === '—'
+                  ? 'No scheduled service'
+                  : row.wdGrade === '—' ? `Weekends only (every ~${Math.round(row.weHEff ?? 0)}m eff.${weCue ? ` (${weCue})` : ''})`
+                  : row.weGrade === '—' ? `Weekdays only (0 weekend ${rowNouns.plural})`
+                  : `${wdStr} · ${waitWord(row.wdGrade, rowNouns.plural)}`;
+                const metaLine = `${row.operator} · ${row.tier} · ${fmtKm(row.distanceKm)} · ${row.durMin ? `~${fmtDur(row.durMin)} ride · ` : ''}${scheduleCopy}`;
                 const transferCue = formatStationRowTransferCue(row);
                 const content = (
                   <div

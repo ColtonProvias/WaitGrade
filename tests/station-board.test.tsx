@@ -266,4 +266,43 @@ describe('StationBoard', () => {
     expect(csv).toContain('Stop 34');
     expect(csv).toContain('Stop 00');
   });
+
+  it('shows "No scheduled service" for rows with no weekday or weekend runs', async () => {
+    const zeroService: StationDestinationRow = {
+      ...BASE_DEST,
+      destSlug: 'zero-service',
+      destName: 'Zero Service',
+      wdGrade: '—',
+      weGrade: '—',
+      wdHEff: null,
+      weHEff: null,
+    };
+    const weekendOnly: StationDestinationRow = {
+      ...zeroService,
+      destSlug: 'weekend-only',
+      destName: 'Weekend Only',
+      weHEff: 12,
+    };
+    const weekdayOnly: StationDestinationRow = {
+      ...zeroService,
+      destSlug: 'weekday-only',
+      destName: 'Weekday Only',
+      wdGrade: 'C',
+      wdHEff: 8,
+    };
+    const user = userEvent.setup();
+    renderBoard({
+      ...MILLBRAE,
+      destinations: [zeroService, weekendOnly, weekdayOnly],
+    });
+    await showAllStops(user);
+    const subs = [...document.querySelectorAll('.sb-flat-sub')].map(
+      (el) => el.textContent ?? '',
+    );
+    expect(subs[0]).toContain('No scheduled service');
+    expect(subs[0]).not.toContain('Weekends only');
+    expect(subs[0]).not.toContain('every ~0m eff.');
+    expect(subs[1]).toContain('Weekends only (every ~12m eff.)');
+    expect(subs[2]).toContain('Weekdays only');
+  });
 });
