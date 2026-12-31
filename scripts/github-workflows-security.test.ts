@@ -156,17 +156,7 @@ describe('.github workflows and composite actions security hardening', () => {
     }
   });
 
-  it('verifies CUE tarball SHA-256 without piping curl into tar', () => {
-    const cueAction = readFileSync(
-      join(ACTIONS_DIR, 'setup-cue-capnp', 'action.yml'),
-      'utf-8',
-    );
-    expect(cueAction).toMatch(/cue-sha256:[\s\S]*?default:\s*'[0-9a-f]{64}'/);
-    expect(cueAction).toContain('sha256sum -c');
-    expect(cueAction).not.toMatch(/curl[\s\S]*?\|\s*tar\b/);
-  });
-
-  it('pins Python Playwright, any extra-pip-packages, and ruff-action versions', () => {
+  it('pins Python Playwright and any extra-pip-packages versions', () => {
     const pwAction = readFileSync(
       join(ACTIONS_DIR, 'setup-playwright', 'action.yml'),
       'utf-8',
@@ -190,14 +180,6 @@ describe('.github workflows and composite actions security hardening', () => {
           );
         }
       }
-    }
-
-    const ciYml = readFileSync(join(WORKFLOWS_DIR, 'ci.yml'), 'utf-8');
-    const ruffSteps = ciYml.split(/uses:\s*astral-sh\/ruff-action@/).slice(1);
-    expect(ruffSteps).toHaveLength(2);
-    for (const step of ruffSteps) {
-      const withBlock = step.split(/\n\s{6}- name:/)[0];
-      expect(withBlock).toMatch(/\bversion:\s*['"]?\d+\.\d+\.\d+['"]?/);
     }
   });
 
@@ -241,16 +223,6 @@ describe('.github workflows and composite actions security hardening', () => {
         }
       }
     }
-  });
-
-  it('verifies actionlint tarball SHA-256 without piping curl into tar', () => {
-    const actionlint = readFileSync(
-      join(ACTIONS_DIR, 'run-actionlint', 'action.yml'),
-      'utf-8',
-    );
-    expect(actionlint).toMatch(/sha256:[\s\S]*?default:\s*'[0-9a-f]{64}'/);
-    expect(actionlint).toContain('sha256sum -c');
-    expect(actionlint).not.toMatch(/curl[\s\S]*?\|\s*tar\b/);
   });
 
   it('scopes refresh-gtfs.yml deploy lock, composite actions, and conditional verify gates', () => {
@@ -313,18 +285,23 @@ describe('.github workflows and composite actions security hardening', () => {
     );
   });
 
-  it('wires ci.yml CD on main, actionlint, cached cargo-machete, a11y gate, and opt-in purge_cache', () => {
+  it('wires ci.yml CD on main, Nix flake tooling, a11y gate, and opt-in purge_cache', () => {
     const ciYml = readFileSync(join(WORKFLOWS_DIR, 'ci.yml'), 'utf-8');
     expect(ciYml).toMatch(
       /purge_cache:[\s\S]*?type:\s*boolean[\s\S]*?default:\s*false/,
     );
-    expect(ciYml).toContain('./.github/actions/run-actionlint');
+    expect(ciYml).toContain('./.github/actions/setup-nix');
+    expect(ciYml).toContain('nix develop path:./nix -c actionlint');
+    expect(ciYml).toContain('nix develop path:./nix -c ruff check e2e scripts');
+    expect(ciYml).toContain(
+      'nix develop path:./nix -c cargo deny check advisories licenses sources',
+    );
+    expect(ciYml).toContain('nix develop path:./nix -c cargo machete');
     expect(ciYml).toContain('./.github/actions/ensure-rust-binaries');
     expect(ciYml).toContain('./.github/actions/setup-live-baseline');
     expect(ciYml).toContain('deployments: read');
     expect(ciYml).toContain('npm run ci:prod-changes');
     expect(ciYml).toContain('npm run ci:check-purge');
-    expect(ciYml).toContain('cargo-machete-0.10.1-');
     expect(ciYml).toContain('npm run ci:check-changed-feeds -- --base-sha');
     expect(ciYml).toContain('name: cloudflare-worker-output');
 
