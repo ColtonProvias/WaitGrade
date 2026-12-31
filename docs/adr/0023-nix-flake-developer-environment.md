@@ -30,17 +30,17 @@ TL;DR:
 
 ## Decision
 
-- [flake.nix](../../flake.nix) and [flake.lock](../../flake.lock) own the
-  system toolchain.
+- [flake.nix](../../nix/flake.nix) and [flake.lock](../../nix/flake.lock)
+  own the system toolchain.
 - Rust comes from nixpkgs `rustup`, which reads
   [rust-toolchain.toml](../../rust-toolchain.toml) as the single source of
   truth rather than duplicating the version in the flake.
 - `flake.lock` is the version pin; tools follow nixpkgs unless an override
   is justified inline.
 - Dependabot updates flake inputs (`nix` ecosystem) and the Dev Container
-  feature (`devcontainers` ecosystem); moving to the next NixOS release
-  branch is a manual bump.
-- Node.js from nixpkgs `nodejs`.
+  feature (`devcontainers` ecosystem); nixpkgs tracks `nixpkgs-unstable` and
+  Dependabot advances it weekly.
+- Node.js from nixpkgs `nodejs_22`, a deliberate major pin matching CI.
 - CUE from nixpkgs, removing the tarball + SHA-256 dance from CI.
 - `capnp` from nixpkgs, removing the unpinned `apt` install.
 - ruff, `cargo-deny`, and `cargo-machete` from nixpkgs.
@@ -63,7 +63,7 @@ TL;DR:
 
 ## Contributor paths
 
-- Nix + direnv: the main path, via `nix develop` or `direnv allow`.
+- Nix + direnv: the main path, via `nix develop path:./nix` or `direnv allow`.
 - Dev Container: zero-install path, also used by GitHub Codespaces.
 - WSL2: the supported path for Windows contributors.
 

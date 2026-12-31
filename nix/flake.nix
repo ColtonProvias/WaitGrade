@@ -35,24 +35,21 @@
         system:
         let
           pkgs = import nixpkgs { inherit system; };
-          # rustup reads rust-toolchain.toml at the repo root automatically.
-          python = pkgs.python312.withPackages (
-            ps: with ps; [
-              playwright
-            ]
-          );
         in
         {
           default = pkgs.mkShell {
             packages = [
+              # rustup reads rust-toolchain.toml at the repo root automatically.
               pkgs.rustup
-              pkgs.nodejs
+              # Deliberate major pin matching CI; nixpkgs updates minor/patch.
+              pkgs.nodejs_22
               pkgs.cue
               pkgs.capnproto
               pkgs.ruff
               pkgs.cargo-deny
               pkgs.cargo-machete
-              python
+              # Python Playwright comes from the pip venv (setup-playwright).
+              pkgs.python312
               pkgs.just
               pkgs.actionlint
               pkgs.git
