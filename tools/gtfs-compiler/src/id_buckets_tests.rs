@@ -100,10 +100,10 @@ fn compiled_meta_and_id_buckets_match_legacy_indexes() {
 
     let meta_bytes = std::fs::read(&meta_path).expect("read meta.json");
     assert!(
-        meta_bytes.len() <= 35 * 1024,
+        meta_bytes.len() <= META_MAX_BYTES,
         "meta.json is {} bytes (expected <= {} after sidecar split)",
         meta_bytes.len(),
-        35 * 1024
+        META_MAX_BYTES
     );
     let meta: serde_json::Value = serde_json::from_slice(&meta_bytes).expect("parse meta.json");
     let index: serde_json::Value =

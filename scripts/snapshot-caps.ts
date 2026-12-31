@@ -28,6 +28,9 @@ export const GEO_INDEX_MAX_BYTES = 50 * 1024;
 /** Maximum byte size of a per-agency report snapshot (`agencies/<feed>.json`). */
 export const AGENCY_REPORT_MAX_BYTES = 1024 * 1024;
 
+/** Maximum byte size of the build-time/fallback entity index (`entity-index.json`). */
+export const ENTITY_INDEX_MAX_BYTES = 8 * 1024 * 1024;
+
 /** Maximum byte size of the compact site metadata file (`meta.json`). */
 export const META_MAX_BYTES = 50 * 1024;
 
