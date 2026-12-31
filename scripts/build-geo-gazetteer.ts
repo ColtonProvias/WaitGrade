@@ -50,9 +50,9 @@ import {
   fetchWofCountryBoundaries,
   type AdminBoundaryRecord,
 } from './geo/fetch-wof.js';
+import {GEO_PLACES_MAX_BYTES} from './snapshot-caps.js';
 
-/** Maximum allowed byte size for each compiled regional `geo/<region>.places.json` artifact. */
-export const GEO_PLACES_MAX_BYTES = 256 * 1024;
+export {GEO_PLACES_MAX_BYTES};
 
 const REGION_PLACES_SOFT_CAP_BYTES = 240 * 1024;
 

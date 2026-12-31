@@ -48,27 +48,20 @@ jobs:
           npm run lint:sizes -- --base-ref FETCH_HEAD
           npm run lint:test-placement -- --base-ref FETCH_HEAD
 
+      - name: Setup Nix
+        uses: ./.github/actions/setup-nix
+
       - name: Run actionlint workflow validation
-        uses: ./.github/actions/run-actionlint
+        run: nix develop path:./nix -c actionlint -color
 
       - name: Run Python lint (Ruff)
-        uses: astral-sh/ruff-action@278981a28ce3188b1e39527901f38254bf3aac89 # v4.1.0
-        with:
-          version: '0.17.8'
-          args: 'check'
-          src: 'e2e scripts'
+        run: nix develop path:./nix -c ruff check e2e scripts
 
       - name: Run Python format check (Ruff)
-        uses: astral-sh/ruff-action@278981a28ce3188b1e39527901f38254bf3aac89 # v4.1.0
-        with:
-          version: '0.17.8'
-          args: 'format --check'
-          src: 'e2e scripts'
+        run: nix develop path:./nix -c ruff format --check e2e scripts
 
       - name: Check Rust dependency advisories, licenses, and sources (cargo-deny)
-        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
-        with:
-          command: check advisories licenses sources
+        run: nix develop path:./nix -c cargo deny check advisories licenses sources
 
   build-data:
     name: Build WASM, Data Shards & Worker Bundle
@@ -106,39 +99,27 @@ jobs:
           GITHUB_SHA: ${{ github.sha }}
         run: npm run ci:check-purge
 
+      - name: Setup Nix
+        uses: ./.github/actions/setup-nix
+
       - name: Ensure gtfs-compiler and waitgrade-wasm binaries
         uses: ./.github/actions/ensure-rust-binaries
         with:
-          install-cue: 'true'
-          install-capnp: 'true'
           shared-key: ci-build
 
-      - name: Cache cargo-machete binary
-        id: machete_cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cargo/bin/cargo-machete
-          key: cargo-machete-0.10.1-${{ runner.os }}
-
       - name: Check for unused Rust dependencies (cargo-machete)
-        env:
-          MACHETE_CACHE_HIT: ${{ steps.machete_cache.outputs.cache-hit }}
-        run: |
-          if [ "${MACHETE_CACHE_HIT}" != "true" ]; then
-            cargo install cargo-machete --locked --version 0.10.1
-          fi
-          cargo machete
+        run: nix develop path:./nix -c cargo machete
 
       - name: Validate CUE configuration & Cap'n Proto schemas
-        run: npm run verify -- --only schemas
+        run: nix develop path:./nix -c npm run verify -- --only schemas
 
       - name: Build WASM and check WASM/ts-rs drift
-        run: npm run verify -- --only wasm-drift
+        run: nix develop path:./nix -c npm run verify -- --only wasm-drift
 
       - name: Verify mini GTFS fixture compilation
         env:
           WAITGRADE_GTFS_COMPILER: ${{ github.workspace }}/target/release-cli/gtfs-compiler
-        run: npm run verify -- --only fixture
+        run: nix develop path:./nix -c npm run verify -- --only fixture
 
       - name: Setup live baseline snapshots and geo cache
         if: github.event_name != 'pull_request'
@@ -382,8 +363,8 @@ jobs:
           name: geo-cache
           path: .cache/geo
 
-      - name: Setup CUE and Cap'n Proto
-        uses: ./.github/actions/setup-cue-capnp
+      - name: Setup Nix
+        uses: ./.github/actions/setup-nix
 
       - name: Setup Node.js (for verify runner without npm ci)
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -401,7 +382,7 @@ jobs:
         env:
           CI: 'true'
           WAITGRADE_REQUIRE_SNAPSHOTS: '1'
-        run: npm run verify -- --only rust
+        run: nix develop path:./nix -c npm run verify -- --only rust
 
   unit-test:
     name: Vitest Unit, CUE, WASM & Shard Tests
@@ -436,10 +417,8 @@ jobs:
       - name: Setup Node.js and dependencies
         uses: ./.github/actions/setup-node-deps
 
-      - name: Setup CUE (without Cap'n Proto)
-        uses: ./.github/actions/setup-cue-capnp
-        with:
-          install-capnp: 'false'
+      - name: Setup Nix
+        uses: ./.github/actions/setup-nix
 
       - name: Check whether incremental coverage is needed
         if: github.event_name == 'pull_request'
@@ -452,11 +431,11 @@ jobs:
 
       - name: Run Vitest unit, CUE, WASM, sync & shard suites
         if: github.event_name != 'pull_request' || steps.coverage_gate.outputs.coverage_needed != 'true'
-        run: npm run verify -- --only unit
+        run: nix develop path:./nix -c npm run verify -- --only unit
 
       - name: Run Vitest unit suites with coverage
         if: github.event_name == 'pull_request' && steps.coverage_gate.outputs.coverage_needed == 'true'
-        run: npm run test:coverage
+        run: nix develop path:./nix -c npm run test:coverage
 
       - name: Check incremental TypeScript coverage (>= 80% min, 90% target)
         if: github.event_name == 'pull_request' && steps.coverage_gate.outputs.coverage_needed == 'true'

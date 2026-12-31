@@ -7,6 +7,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {listIdBuckets} from '../src/core/id-buckets.js';
 import {
+  AGENCY_REPORT_MAX_BYTES,
+  CLIENT_INDEX_MAX_BYTES,
+  FEATURED_TRIPS_MAX_BYTES,
+  ID_BUCKET_MAX_BYTES,
+  INDEX_JSON_MAX_BYTES,
+  META_MAX_BYTES,
+  REGION_SEARCH_MAX_BYTES,
+  STATION_IMPORTANCE_MAX_BYTES,
+} from './snapshot-caps.js';
+import {
   CANONICAL_ENTITY_ID_RE,
   type DataCtx,
   type ManifestFiles,
@@ -44,11 +54,6 @@ interface DataIndexPayload {
   readonly stations?: readonly unknown[];
   readonly feedMeta?: Readonly<Record<string, unknown>>;
 }
-
-// Parity with INDEX_JSON_MAX_BYTES in tools/gtfs-compiler/src/snapshot_caps.rs.
-// index.json is private/R2-only (pruned from Workers Static Assets).
-const PRIVATE_INDEX_JSON_MAX_BYTES = 128 * 1024 * 1024;
-const META_SIDECAR_MAX_BYTES = 256 * 1024;
 
 function verifyChangelog(root: string): void {
   const filePath = path.join(root, 'changelog.json');
@@ -109,7 +114,7 @@ function verifyClientIndex(ctx: DataCtx, index: DataIndexPayload): void {
     totalStationCount?: number;
     stations?: Array<Record<string, unknown>>;
     regions?: Record<string, RegMeta>;
-  }>(ctx, 'client-index.json', 'client-index.json', 500 * 1024);
+  }>(ctx, 'client-index.json', 'client-index.json', CLIENT_INDEX_MAX_BYTES);
   if (idx.totalStationCount !== (index.stations ?? []).length) {
     throw new Error('client-index totalStationCount mismatch');
   }
@@ -124,7 +129,7 @@ function verifyClientIndex(ctx: DataCtx, index: DataIndexPayload): void {
     const [searchPath, data] = requireJson<{
       region?: string;
       stations?: Array<Record<string, unknown>>;
-    }>(ctx, rm.searchFile, 'region search file', 8 * 1024 * 1024);
+    }>(ctx, rm.searchFile, 'region search file', REGION_SEARCH_MAX_BYTES);
     if (
       data.region !== regId ||
       !Array.isArray(data.stations) ||
@@ -177,7 +182,7 @@ function verifyCoreIndexes(ctx: DataCtx): void {
     transferRegions?: string[];
     stationImportance?: unknown;
     featuredTripKeys?: unknown;
-  }>(ctx, 'meta.json', 'meta.json', 50 * 1024, true);
+  }>(ctx, 'meta.json', 'meta.json', META_MAX_BYTES, true);
   const bucketCount = assertMetaBucketSchema(meta);
   if ('stationImportance' in meta || 'featuredTripKeys' in meta) {
     throw new Error(
@@ -194,7 +199,7 @@ function verifyCoreIndexes(ctx: DataCtx): void {
     ctx,
     'station-importance.json',
     'station-importance.json',
-    META_SIDECAR_MAX_BYTES,
+    STATION_IMPORTANCE_MAX_BYTES,
     true,
   );
   if (
@@ -209,7 +214,7 @@ function verifyCoreIndexes(ctx: DataCtx): void {
     ctx,
     'featured-trips.json',
     'featured-trips.json',
-    META_SIDECAR_MAX_BYTES,
+    FEATURED_TRIPS_MAX_BYTES,
     true,
   );
   if (ft.schemaVersion !== 1 || !Array.isArray(ft.keys)) {
@@ -241,7 +246,12 @@ function verifyCoreIndexes(ctx: DataCtx): void {
     }
   }
   for (const hex of listIdBuckets(bucketCount)) {
-    requireFile(ctx, `ids/${hex}.json`, 'partitioned ID bucket', 1024 * 1024);
+    requireFile(
+      ctx,
+      `ids/${hex}.json`,
+      'partitioned ID bucket',
+      ID_BUCKET_MAX_BYTES,
+    );
   }
 }
 
@@ -282,7 +292,12 @@ function verifyFeeds(
       feedIds?: string[];
       entityId?: string;
       lines?: Array<Record<string, unknown>>;
-    }>(ctx, `agencies/${agencyId}.json`, 'agency report JSON', 1024 * 1024);
+    }>(
+      ctx,
+      `agencies/${agencyId}.json`,
+      'agency report JSON',
+      AGENCY_REPORT_MAX_BYTES,
+    );
     const lines = ag.lines;
     const reportFeedIds = Array.isArray(ag.feedIds)
       ? ag.feedIds
@@ -327,7 +342,7 @@ export function verifyBuildData(
   verifyAgenciesAndLegacy(dataRoot, privateRoot, expFeeds, expRegions);
   const indexPath = path.join(privateRoot, 'index.json');
   const indexSize = fs.statSync(indexPath).size;
-  if (indexSize > PRIVATE_INDEX_JSON_MAX_BYTES) {
+  if (indexSize > INDEX_JSON_MAX_BYTES) {
     throw new Error(`index.json exceeds 128 MiB limit: ${indexSize}`);
   }
   const index = readJson<DataIndexPayload>(indexPath);

@@ -21,7 +21,12 @@ pub const REGION_SEARCH_MAX_BYTES: usize = 8 * 1024 * 1024;
 pub const CLIENT_INDEX_MAX_BYTES: usize = 500 * 1024;
 
 /// Maximum byte size of a regional geo stop shard (`geo/<region>.stops.json`).
-pub const GEO_STOPS_MAX_BYTES: usize = 4 * 1024 * 1024;
+/// Matches `REGION_SEARCH_MAX_BYTES` and `LOCATION_PAGE_MAX_BYTES` while
+/// staying well below the 25 MiB Workers Static Assets per-file limit,
+/// accommodating multi-feed frequent-bus regional shards such as
+/// `geo/france.stops.json` (4.55 MB observed) until spatial tiling (#363) and
+/// region splitting (#419) land.
+pub const GEO_STOPS_MAX_BYTES: usize = 8 * 1024 * 1024;
 
 /// Maximum byte size of a regional geo places shard (`geo/<region>.places.json`).
 pub const GEO_PLACES_MAX_BYTES: usize = 256 * 1024;
