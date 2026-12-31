@@ -27,3 +27,4 @@ decision, write a superseding ADR rather than editing an accepted record.
 | 0020 | [Unified frequency metric (`H_eff`) and SI-safe units](0020-unified-frequency-metric-and-si-units.md) | Accepted | 2026-12-29 |
 | 0021 | [Normalized config, unified R2 registry, and external geo](0021-normalized-config-unified-registry-and-external-geo.md) | Accepted | 2026-12-29 |
 | 0022 | [Retire `★` notation from schemas and wire contracts](0022-retire-star-notation-from-schemas.md) | Accepted | 2026-12-30 |
+| 0023 | [Nix Flake Developer Environment](0023-nix-flake-developer-environment.md) | Proposed | 2026-12-30 |
