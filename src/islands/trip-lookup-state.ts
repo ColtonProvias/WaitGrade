@@ -153,6 +153,7 @@ export function buildUnifiedSuggestions(
       return {
         opt: {kind: 'station', station} as UnifiedLookupOption,
         score,
+        population: 0,
         label: station.name,
       };
     })
@@ -163,12 +164,16 @@ export function buildUnifiedSuggestions(
           .map((place) => ({
             opt: {kind: 'place', place} as UnifiedLookupOption,
             score: scoreGeoPlaceMatch(place, q),
+            population: place.population ?? 0,
             label: place.label,
           }))
           .filter((item) => item.score > 0)
       : [];
   const combined = [...stationItems, ...placeItems].sort(
-    (a, b) => b.score - a.score || a.label.localeCompare(b.label),
+    (a, b) =>
+      b.score - a.score ||
+      b.population - a.population ||
+      a.label.localeCompare(b.label),
   );
   return {
     total: combined.length,

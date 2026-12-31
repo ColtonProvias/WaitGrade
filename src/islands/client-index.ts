@@ -407,6 +407,21 @@ function placeMatchesAllTokens(
 }
 
 /**
+ * Returns a bounded `[0, 0.99]` log-scale population tie-breaker bonus for gazetteer ranking.
+ * Non-finite, missing, or non-positive populations return `0`.
+ */
+export function computePlacePopulationBonus(population?: number): number {
+  if (
+    population === undefined ||
+    !Number.isFinite(population) ||
+    population <= 0
+  ) {
+    return 0;
+  }
+  return Math.min(0.99, Math.log10(population + 1) / 10);
+}
+
+/**
  * Scores a gazetteer place entry against a rider's postal code, neighborhood, or landmark query,
  * prioritizing exact/primary matches, covered metros over national fallback, and `preferredRegion`.
  * Returns `0` when the query does not match.
@@ -424,7 +439,8 @@ export function scoreGeoPlaceMatch(
   const regionBonus =
     preferredRegion && place.region === preferredRegion ? 60 : 0;
   const kindBonus = PLACE_KIND_PRIORITY[place.kind] ?? 1;
-  const tieBonus = metroBonus + regionBonus + kindBonus;
+  const popBonus = computePlacePopulationBonus(place.population);
+  const tieBonus = metroBonus + regionBonus + kindBonus + popBonus;
 
   const keyNorm = normalizeSearchText(place.key);
   const labelNorm = normalizeSearchText(place.label);
@@ -494,17 +510,35 @@ export function resolveBestGeoPlace(
   let bestScore = 0;
   for (const place of places) {
     const score = scoreGeoPlaceMatch(place, query, preferredRegion);
-    if (
-      score > bestScore ||
-      (score > 0 &&
-        score === bestScore &&
-        best &&
-        ((place.region !== 'national' && best.region === 'national') ||
-          (place.region === best.region &&
-            place.label.localeCompare(best.label) < 0)))
-    ) {
+    if (score > bestScore) {
       best = place;
       bestScore = score;
+      continue;
+    }
+    if (score > 0 && score === bestScore && best) {
+      const placeIsMetro = place.region !== 'national';
+      const bestIsMetro = best.region !== 'national';
+      const placePop =
+        place.population !== undefined &&
+        Number.isFinite(place.population) &&
+        place.population > 0
+          ? place.population
+          : 0;
+      const bestPop =
+        best.population !== undefined &&
+        Number.isFinite(best.population) &&
+        best.population > 0
+          ? best.population
+          : 0;
+      if (
+        (placeIsMetro && !bestIsMetro) ||
+        (placeIsMetro === bestIsMetro &&
+          (placePop > bestPop ||
+            (placePop === bestPop &&
+              place.label.localeCompare(best.label) < 0)))
+      ) {
+        best = place;
+      }
     }
   }
   return best;

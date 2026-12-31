@@ -123,9 +123,9 @@ export function writeSyntheticInputs(
 
   const placesPath = join(cacheDir, 'places.tsv');
   const placesTsv = [
-    'kind\tkey\tlabel\tregion\tlat\tlon\taliases',
-    'city\talpha-city-xx\tAlpha City, XX\tsyn-region\t37.78\t-122.41\talpha-city',
-    'city\tbeta-town-xx\tBeta Town, XX\tsyn-region\t37.74\t-122.43\tbeta-town',
+    'kind\tkey\tlabel\tregion\tlat\tlon\taliases\tpopulation',
+    'city\talpha-city-xx\tAlpha City, XX\tsyn-region\t37.78\t-122.41\talpha-city\t500000',
+    'city\tbeta-town-xx\tBeta Town, XX\tsyn-region\t37.74\t-122.43\tbeta-town\t25000',
   ].join('\n');
   writeFileSync(placesPath, `${placesTsv}\n`, 'utf8');
 
