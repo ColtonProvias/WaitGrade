@@ -410,6 +410,7 @@ mod tests {
             lat,
             lon,
             aliases: (!aliases.is_empty()).then(|| aliases.iter().map(|s| s.to_string()).collect()),
+            population: None,
         }
     }
 
