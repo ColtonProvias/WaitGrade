@@ -3,7 +3,7 @@
 use waitgrade_core::line_eval::{evaluate_line_report_from_shard, LineReportInput};
 
 use crate::wire_types::LineReportRequest;
-use crate::{set_error, write_optional_json_result, SHARD_CACHE};
+use crate::{set_error, write_optional_json_result, CACHE_UNAVAILABLE, SHARD_CACHE};
 
 pub(crate) fn evaluate_line_report_bytes(bytes: &[u8]) -> i32 {
     let req: LineReportRequest = match serde_json::from_slice(bytes) {
@@ -13,7 +13,9 @@ pub(crate) fn evaluate_line_report_bytes(bytes: &[u8]) -> i32 {
 
     let feed_id = req.feed_id.trim().to_ascii_lowercase();
     SHARD_CACHE.with(|cache_cell| {
-        let mut cache = cache_cell.borrow_mut();
+        let Ok(mut cache) = cache_cell.try_borrow_mut() else {
+            return set_error(CACHE_UNAVAILABLE);
+        };
         // Promote LRU recency (`contains` calls `LruCache::get`; `get_ref` only peeks).
         if !cache.contains(&feed_id) {
             return set_error("missing shard in WASM cache");
