@@ -122,6 +122,15 @@ export function withShardVersionHint(feedId: string, message: string): string {
   return `${message} in shard '${feedId}'. The shard and this WASM build use different schema versions: recompile the shards with this build's gtfs-compiler (npm run compile:shards), or redeploy the Worker if the shards are newer.`;
 }
 
+/** A trap raised by an exported WASM function (see {@link WasmShardEvaluator.trap}). */
+interface WasmTrap {
+  error: Error;
+  /** The export that trapped. */
+  exportName: string;
+  /** The instance's linear memory size when it trapped, in bytes. */
+  memoryBytes: number;
+}
+
 /**
  * TypeScript host wrapper around the `waitgrade_wasm` Rust/Cap'n Proto WebAssembly module.
  *
@@ -134,7 +143,7 @@ export class WasmShardEvaluator {
   private readonly exports: WasmExports;
   private readonly encoder = new TextEncoder();
   private readonly decoder = new TextDecoder();
-  private firstTrap: Error | null = null;
+  private firstTrap: WasmTrap | null = null;
 
   private constructor(instance: WebAssembly.Instance) {
     assertWasmExports(instance.exports);
@@ -142,7 +151,8 @@ export class WasmShardEvaluator {
   }
 
   /**
-   * The first error an exported function threw, or `null`.
+   * The first error an exported function threw, with the export's name and the
+   * instance's memory size at that moment, or `null`.
    *
    * The module has no imports, so an export only throws when it ends abnormally:
    * a trap such as a Rust panic (`panic = "abort"`), or a stack overflow. Either
@@ -150,7 +160,7 @@ export class WasmShardEvaluator {
    * memory and make later calls trap too. Replace the instance once this is set.
    * Error results that the Rust code returns are not traps.
    */
-  get trap(): Error | null {
+  get trap(): WasmTrap | null {
     return this.firstTrap;
   }
 
@@ -164,8 +174,11 @@ export class WasmShardEvaluator {
               try {
                 return (value as (...fnArgs: number[]) => unknown)(...args);
               } catch (err) {
-                this.firstTrap ??=
-                  err instanceof Error ? err : new Error(String(err));
+                this.firstTrap ??= {
+                  error: err instanceof Error ? err : new Error(String(err)),
+                  exportName: name,
+                  memoryBytes: raw.memory.buffer.byteLength,
+                };
                 throw err;
               }
             }

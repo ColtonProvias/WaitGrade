@@ -81,15 +81,19 @@ function leb128(value: number): number[] {
 }
 
 describe('WasmShardEvaluator trap recording', () => {
-  it('records a trap from a WASM call', async () => {
+  it('records a trap with its export and memory size', async () => {
     const evaluator = await WasmShardEvaluator.fromBytes(
       unreachableModuleBytes(),
     );
 
     expect(() => evaluator.hasShard('feed')).toThrow(WebAssembly.RuntimeError);
 
-    expect(evaluator.trap).toBeInstanceOf(WebAssembly.RuntimeError);
-    expect(evaluator.trap?.message).toMatch(/unreachable/);
+    expect(evaluator.trap?.error).toBeInstanceOf(WebAssembly.RuntimeError);
+    expect(evaluator.trap?.error.message).toMatch(/unreachable/);
+    // Every call first allocates its input, so alloc is the export that traps.
+    expect(evaluator.trap?.exportName).toBe('alloc');
+    // The module has one 64 KiB page of memory.
+    expect(evaluator.trap?.memoryBytes).toBe(65536);
   });
 
   it('reports no trap before any call traps', async () => {

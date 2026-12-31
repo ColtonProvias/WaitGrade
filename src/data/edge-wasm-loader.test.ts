@@ -5,9 +5,24 @@
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 import type * as wasmEvaluatorModule from '../core/wasm-evaluator.js';
 
+interface Trap {
+  error: Error;
+  exportName: string;
+  memoryBytes: number;
+}
+
 /** A stand-in evaluator whose trap the test sets, as a real one records it. */
 function createTrappableEvaluator() {
-  return {trap: null as Error | null, clearShards: vi.fn()};
+  return {trap: null as Trap | null, clearShards: vi.fn()};
+}
+
+/** A trap like the ones a real evaluator records. */
+function trapIn(exportName: string, memoryBytes: number): Trap {
+  return {
+    error: new WebAssembly.RuntimeError('unreachable'),
+    exportName,
+    memoryBytes,
+  };
 }
 
 /** Imports a fresh loader whose evaluator factory returns `first`, then `second`. */
@@ -42,7 +57,7 @@ describe('getWasmEvaluator', () => {
     const second = createTrappableEvaluator();
     const {loader} = await importLoaderCreating(first, second);
     await loader.getWasmEvaluator();
-    first.trap = new WebAssembly.RuntimeError('unreachable');
+    first.trap = trapIn('has_shard', 120_000_000);
 
     const next = await loader.getWasmEvaluator();
 
@@ -71,7 +86,7 @@ describe('getWasmEvaluator', () => {
       createTrappableEvaluator(),
     );
     await loader.getWasmEvaluator();
-    first.trap = new WebAssembly.RuntimeError('unreachable');
+    first.trap = trapIn('has_shard', 120_000_000);
 
     await loader.getWasmEvaluator();
 
@@ -80,6 +95,12 @@ describe('getWasmEvaluator', () => {
     );
     expect(errLog).toHaveBeenCalledWith(
       expect.stringContaining('"error":"unreachable"'),
+    );
+    expect(errLog).toHaveBeenCalledWith(
+      expect.stringContaining('"exportName":"has_shard"'),
+    );
+    expect(errLog).toHaveBeenCalledWith(
+      expect.stringContaining('"memoryBytes":120000000'),
     );
   });
 
@@ -90,7 +111,7 @@ describe('getWasmEvaluator', () => {
       createTrappableEvaluator(),
     );
     await loader.getWasmEvaluator();
-    first.trap = new WebAssembly.RuntimeError('unreachable');
+    first.trap = trapIn('has_shard', 120_000_000);
 
     await loader.getWasmEvaluator();
 

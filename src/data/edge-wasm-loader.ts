@@ -153,7 +153,11 @@ export async function getWasmEvaluator(): Promise<WasmShardEvaluator | null> {
     const current = await pending.catch(() => null);
     // A concurrent request may already have replaced it.
     if (current?.trap && wasmEvaluatorPromise === pending) {
-      logEdgeEvent('wasm_trap_error', {error: current.trap.message});
+      logEdgeEvent('wasm_trap_error', {
+        error: current.trap.error.message,
+        exportName: current.trap.exportName,
+        memoryBytes: current.trap.memoryBytes,
+      });
       wasmEvaluatorPromise = null;
       resetWasmBookkeeping();
     }
