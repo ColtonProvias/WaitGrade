@@ -85,7 +85,7 @@ runs:
         GEO_CACHE_HIT: ${{ steps.geo_cache.outputs.cache-hit }}
       run: |
         if [ "${GEO_CACHE_HIT}" != "true" ] || [ ! -s .cache/geo/places.tsv ] || [ ! -s .cache/geo/admin-boundaries.json ]; then
-          npm run build:geo
+          nix develop path:./nix -c npm run build:geo
         fi
 
     - name: Save geo gazetteer & WOF boundaries cache

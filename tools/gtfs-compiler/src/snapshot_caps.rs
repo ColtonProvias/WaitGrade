@@ -21,7 +21,12 @@ pub const REGION_SEARCH_MAX_BYTES: usize = 8 * 1024 * 1024;
 pub const CLIENT_INDEX_MAX_BYTES: usize = 500 * 1024;
 
 /// Maximum byte size of a regional geo stop shard (`geo/<region>.stops.json`).
-pub const GEO_STOPS_MAX_BYTES: usize = 4 * 1024 * 1024;
+/// Matches `REGION_SEARCH_MAX_BYTES` and `LOCATION_PAGE_MAX_BYTES` while
+/// staying well below the 25 MiB Workers Static Assets per-file limit,
+/// accommodating multi-feed frequent-bus regional shards such as
+/// `geo/france.stops.json` (4.55 MB observed) until spatial tiling (#363) and
+/// region splitting (#419) land.
+pub const GEO_STOPS_MAX_BYTES: usize = 8 * 1024 * 1024;
 
 /// Maximum byte size of a regional geo places shard (`geo/<region>.places.json`).
 pub const GEO_PLACES_MAX_BYTES: usize = 256 * 1024;
@@ -33,8 +38,11 @@ pub const GEO_INDEX_MAX_BYTES: usize = 50 * 1024;
 pub const AGENCIES_DIR_MAX_BYTES: usize = 250 * 1024;
 
 /// Maximum byte size of the build-time/fallback entity index (`entity-index.json`).
-/// Live edge lookups use the 64-bucket `ids/<00..3f>.json` shards (ADR 0009).
-pub const ENTITY_INDEX_MAX_BYTES: usize = 2 * 1024 * 1024;
+/// Observed at 2.14 MB across 75 feeds / 5,098 routes; matches
+/// `REGION_SEARCH_MAX_BYTES`, `GEO_STOPS_MAX_BYTES`, and `LOCATION_PAGE_MAX_BYTES`
+/// while staying far below the 25 MiB Workers Static Assets per-file limit.
+/// Live edge lookups use partitioned `ids/<hex>.json` shards (ADR 0009).
+pub const ENTITY_INDEX_MAX_BYTES: usize = 8 * 1024 * 1024;
 
 /// Maximum byte size of the offline route map (`feed-routes.json`) consumed by
 /// `scripts/changelog-diff.ts`.

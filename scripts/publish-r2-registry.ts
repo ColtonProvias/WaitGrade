@@ -7,6 +7,7 @@ import {
   sha256Hex,
 } from './lib/cli-utils.js';
 import type {ManifestEntry} from './r2-diff.js';
+import {META_MAX_BYTES} from './snapshot-caps.js';
 
 /** Relative path of the canonical Cap'n Proto entity registry snapshot under `v1/`. */
 export const REGISTRY_BIN_REL_PATH = 'registry.capnp.bin';
@@ -15,7 +16,7 @@ export const REGISTRY_BIN_REL_PATH = 'registry.capnp.bin';
 export const META_JSON_REL_PATH = 'meta.json';
 
 /** Maximum byte size permitted for `v1/meta.json`. */
-export const MAX_META_JSON_BYTES = 50 * 1024;
+export const MAX_META_JSON_BYTES = META_MAX_BYTES;
 
 /** Relative prefix under `v1/` reserved for immutable registry backups (never pruned). */
 export const REGISTRY_HISTORY_PREFIX = 'registry-history/';

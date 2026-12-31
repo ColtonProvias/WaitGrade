@@ -156,17 +156,7 @@ describe('.github workflows and composite actions security hardening', () => {
     }
   });
 
-  it('verifies CUE tarball SHA-256 without piping curl into tar', () => {
-    const cueAction = readFileSync(
-      join(ACTIONS_DIR, 'setup-cue-capnp', 'action.yml'),
-      'utf-8',
-    );
-    expect(cueAction).toMatch(/cue-sha256:[\s\S]*?default:\s*'[0-9a-f]{64}'/);
-    expect(cueAction).toContain('sha256sum -c');
-    expect(cueAction).not.toMatch(/curl[\s\S]*?\|\s*tar\b/);
-  });
-
-  it('pins Python Playwright, any extra-pip-packages, and ruff-action versions', () => {
+  it('pins Python Playwright and any extra-pip-packages versions', () => {
     const pwAction = readFileSync(
       join(ACTIONS_DIR, 'setup-playwright', 'action.yml'),
       'utf-8',
@@ -190,14 +180,6 @@ describe('.github workflows and composite actions security hardening', () => {
           );
         }
       }
-    }
-
-    const ciYml = readFileSync(join(WORKFLOWS_DIR, 'ci.yml'), 'utf-8');
-    const ruffSteps = ciYml.split(/uses:\s*astral-sh\/ruff-action@/).slice(1);
-    expect(ruffSteps).toHaveLength(2);
-    for (const step of ruffSteps) {
-      const withBlock = step.split(/\n\s{6}- name:/)[0];
-      expect(withBlock).toMatch(/\bversion:\s*['"]?\d+\.\d+\.\d+['"]?/);
     }
   });
 
@@ -241,16 +223,6 @@ describe('.github workflows and composite actions security hardening', () => {
         }
       }
     }
-  });
-
-  it('verifies actionlint tarball SHA-256 without piping curl into tar', () => {
-    const actionlint = readFileSync(
-      join(ACTIONS_DIR, 'run-actionlint', 'action.yml'),
-      'utf-8',
-    );
-    expect(actionlint).toMatch(/sha256:[\s\S]*?default:\s*'[0-9a-f]{64}'/);
-    expect(actionlint).toContain('sha256sum -c');
-    expect(actionlint).not.toMatch(/curl[\s\S]*?\|\s*tar\b/);
   });
 
   it('scopes refresh-gtfs.yml deploy lock, composite actions, and conditional verify gates', () => {
@@ -313,18 +285,23 @@ describe('.github workflows and composite actions security hardening', () => {
     );
   });
 
-  it('wires ci.yml CD on main, actionlint, cached cargo-machete, a11y gate, and opt-in purge_cache', () => {
+  it('wires ci.yml CD on main, Nix flake tooling, a11y gate, and opt-in purge_cache', () => {
     const ciYml = readFileSync(join(WORKFLOWS_DIR, 'ci.yml'), 'utf-8');
     expect(ciYml).toMatch(
       /purge_cache:[\s\S]*?type:\s*boolean[\s\S]*?default:\s*false/,
     );
-    expect(ciYml).toContain('./.github/actions/run-actionlint');
+    expect(ciYml).toContain('./.github/actions/setup-nix');
+    expect(ciYml).toContain('nix develop path:./nix -c actionlint');
+    expect(ciYml).toContain('nix develop path:./nix -c ruff check e2e scripts');
+    expect(ciYml).toContain(
+      'nix develop path:./nix -c cargo deny check advisories licenses sources',
+    );
+    expect(ciYml).toContain('nix develop path:./nix -c cargo machete');
     expect(ciYml).toContain('./.github/actions/ensure-rust-binaries');
     expect(ciYml).toContain('./.github/actions/setup-live-baseline');
     expect(ciYml).toContain('deployments: read');
     expect(ciYml).toContain('npm run ci:prod-changes');
     expect(ciYml).toContain('npm run ci:check-purge');
-    expect(ciYml).toContain('cargo-machete-0.10.1-');
     expect(ciYml).toContain('npm run ci:check-changed-feeds -- --base-sha');
     expect(ciYml).toContain('name: cloudflare-worker-output');
 
@@ -436,5 +413,95 @@ describe('.github workflows and composite actions security hardening', () => {
       "Verify (CUE, Cap'n Proto, Rust/WASM, Lint, Typecheck, Build & E2E)",
     );
     expect(yml).toContain('Visual Diff (Components & Pages, 4 Viewports)');
+  });
+
+  it('wraps CUE-invoking npm scripts in nix develop and installs Nix in their jobs', () => {
+    const cueScripts = [
+      'npm run build:geo',
+      'npm run refresh:gtfs',
+      'npm run compile:shards',
+      'npm run ci:check-changed-feeds',
+      'npm run verify -- --only build-check',
+      'npm run verify:build',
+      'npm run test:snapshots',
+    ];
+    const nixPrefix = 'nix develop path:./nix -c ';
+    const files = [...listWorkflowFiles(), ...listActionFiles()];
+    const unwrappedViolations: string[] = [];
+
+    for (const file of files) {
+      const lines = readFileSync(file, 'utf-8').split(/\r?\n/);
+      let inRunBlock = false;
+      let runIndent = 0;
+
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        const trimmed = line.trim();
+        let commandLine: string | null = null;
+
+        if (inRunBlock) {
+          if (trimmed === '') {
+            continue;
+          }
+          const indent = line.search(/\S/);
+          if (indent > runIndent) {
+            commandLine = trimmed;
+          } else {
+            inRunBlock = false;
+          }
+        }
+
+        if (commandLine === null) {
+          const match = line.match(/^(\s*)(?:-\s*)?run:\s*(.*)$/);
+          if (!match) {
+            continue;
+          }
+          const [, indentStr, rest] = match;
+          if (/^[|>][+-]?$/.test(rest.trim())) {
+            inRunBlock = true;
+            runIndent = indentStr.length;
+            continue;
+          }
+          commandLine = rest.trim();
+        }
+
+        if (commandLine.startsWith('#')) {
+          continue;
+        }
+        const matchedScript = cueScripts.find((cmd) =>
+          commandLine.includes(cmd),
+        );
+        if (matchedScript && !commandLine.startsWith(nixPrefix)) {
+          unwrappedViolations.push(`${file}:${i + 1}: ${commandLine}`);
+        }
+      }
+    }
+
+    const missingSetupNix: string[] = [];
+    for (const workflowName of ['ci.yml', 'refresh-gtfs.yml']) {
+      const content = readFileSync(join(WORKFLOWS_DIR, workflowName), 'utf-8');
+      const jobsStart = content.indexOf('\njobs:\n');
+      expect(jobsStart).toBeGreaterThan(-1);
+      const jobBlocks = content
+        .slice(jobsStart + '\njobs:\n'.length)
+        .split(/\n(?= {2}[a-zA-Z0-9_-]+:\s*$)/m);
+
+      for (const block of jobBlocks) {
+        const headerMatch = block.match(/^ {2}([a-zA-Z0-9_-]+):\s*$/m);
+        if (!headerMatch) {
+          continue;
+        }
+        const jobName = headerMatch[1];
+        const needsNix =
+          cueScripts.some((cmd) => block.includes(cmd)) ||
+          block.includes('./.github/actions/setup-live-baseline');
+        if (needsNix && !block.includes('./.github/actions/setup-nix')) {
+          missingSetupNix.push(`${workflowName}#${jobName}`);
+        }
+      }
+    }
+
+    expect(unwrappedViolations).toEqual([]);
+    expect(missingSetupNix).toEqual([]);
   });
 });

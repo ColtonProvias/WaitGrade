@@ -15,7 +15,7 @@ serde_json = "1"
 sha2 = "0.11"
 tzf-rs = { version = "2.3.1", default-features = false, features = ["bundled"] }
 tzdb = { version = "0.7", default-features = false }
-uuid = { version = "=1.29.3", features = ["v4"] }
+uuid = { version = "=1.30.0", features = ["v4"] }
 waitgrade-core = { path = "../../crates/waitgrade-core" }
 zip = { version = "9", default-features = false, features = ["deflate"] }
 

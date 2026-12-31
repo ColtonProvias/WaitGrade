@@ -5,10 +5,11 @@
  * presence, and compiled `data/v1` shard integrity.
  */
 
-import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
+import {REPO_ROOT} from './lib/cli-utils.js';
+import {loadExportedConfig} from './load-config.js';
 import {PRIVATE_STATIC_ASSET_PATHS} from './prune-private-static-assets.js';
 import {
   type ExportedCueConfig,
@@ -280,20 +281,6 @@ function hasWasmFileInDir(dir: string): boolean {
   return false;
 }
 
-function loadExportedCueConfig(): ExportedCueConfig {
-  const explicitCfg = process.env.WAITGRADE_CONFIG_JSON?.trim();
-  if (explicitCfg) {
-    const resolved = path.resolve(explicitCfg);
-    return JSON.parse(fs.readFileSync(resolved, 'utf8')) as ExportedCueConfig;
-  }
-  const raw = execFileSync(
-    'cue',
-    ['export', './config', '-e', 'exportedConfig', '--out', 'json'],
-    {encoding: 'utf8', maxBuffer: 10 * 1024 * 1024},
-  );
-  return JSON.parse(raw) as ExportedCueConfig;
-}
-
 /**
  * Verifies the built Worker config, assets, dynamic SSR route shadowing,
  * sitemap parity, `data/v1` artifacts, and WASM bundle declarations.
@@ -330,7 +317,7 @@ export function verifyBuildOutput(
   }
 
   const assetsDataRoot = path.join(assetsDir, 'data/v1');
-  const cfg = opts.cfg ?? loadExportedCueConfig();
+  const cfg = opts.cfg ?? loadExportedConfig(REPO_ROOT);
   const dataResult = verifyBuildData(assetsDataRoot, cfg, {
     privateDataRoot: privateDataDir,
   });
