@@ -1,3 +1,5 @@
+#![allow(clippy::panic)]
+
 use std::collections::HashMap;
 
 use waitgrade_core::raptor::{evaluate_multihop_trip, MultihopEndpoint};

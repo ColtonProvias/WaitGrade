@@ -22,6 +22,12 @@ codegen-units = 16
 [workspace.lints.clippy]
 unwrap_used = "deny"
 expect_used = "deny"
+# Panics abort the Worker WASM isolate (`panic = "abort"`), so deny them in
+# non-test code (#283).
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
 
 [profile.test]
 opt-level = 2
