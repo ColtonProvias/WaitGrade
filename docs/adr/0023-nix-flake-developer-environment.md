@@ -14,14 +14,12 @@ TL;DR:
 - System tool versions are pinned in roughly five places today.
 - [rust-toolchain.toml](../../rust-toolchain.toml): Rust 1.100.0,
   `wasm32-unknown-unknown`, and rustfmt/clippy components.
-- [setup-cue-capnp](../../.github/actions/setup-cue-capnp/action.yml):
-  CUE 0.18.0 via tarball with a pinned SHA-256.
+- `setup-cue-capnp`: CUE 0.18.0 via tarball with a pinned SHA-256.
 - [setup-rust](../../.github/actions/setup-rust/action.yml): default
   toolchain 1.100.0 for CI.
 - [setup-playwright](../../.github/actions/setup-playwright/action.yml):
   Python `playwright` 1.66.1.
-- [run-actionlint](../../.github/actions/run-actionlint/action.yml):
-  actionlint 1.7.12 with a pinned SHA-256.
+- `run-actionlint`: actionlint 1.7.12 with a pinned SHA-256.
 - [ci.yml](../../.github/workflows/ci.yml) ruff steps pin ruff 0.17.8.
 - [AGENTS.md](../../AGENTS.md) restates these versions in prose.
 - `capnp` is installed via `apt` and is not pinned anywhere.
@@ -56,8 +54,13 @@ TL;DR:
 
 ## CI
 
-- Composite actions will run tools through `nix develop -c`.
-- CI relies on a Nix binary cache for speed.
+- A `setup-nix` composite action installs Nix with flakes, caches the Nix
+  store via `nix-community/cache-nix-action`, and pre-builds the shell.
+- Flake tools run through `nix develop path:./nix -c`: CUE, Cap'n Proto,
+  ruff, `cargo-deny`, `cargo-machete`, and actionlint.
+- Rust stays on `setup-rust` with the toolchain channel read from
+  `rust-toolchain.toml`; Node + npm stay on `setup-node-deps`; Playwright
+  stays on `setup-playwright`.
 - Existing Actions security rules still apply: 40-char SHA-pinned `uses:`,
   `permissions: { contents: read }`, and `${{ ... }}` bound via `env:`.
 
