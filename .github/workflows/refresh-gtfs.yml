@@ -43,10 +43,12 @@ jobs:
       - name: Setup Node.js and dependencies
         uses: ./.github/actions/setup-node-deps
 
+      - name: Setup Nix
+        uses: ./.github/actions/setup-nix
+
       - name: Ensure gtfs-compiler and waitgrade-wasm binaries
         uses: ./.github/actions/ensure-rust-binaries
         with:
-          install-cue: 'true'
           shared-key: gtfs-compiler-cli
 
       - name: Setup live baseline snapshots and geo cache
@@ -206,13 +208,12 @@ jobs:
           name: geo-cache
           path: .cache/geo
 
-      - name: Setup CUE and Cap'n Proto
-        uses: ./.github/actions/setup-cue-capnp
+      - name: Setup Nix
+        uses: ./.github/actions/setup-nix
 
       - name: Setup Rust toolchain
         uses: ./.github/actions/setup-rust
         with:
-          toolchain: '1.100.0'
           shared-key: refresh-rust-test
           cache-on-failure: 'false'
 
@@ -221,9 +222,12 @@ jobs:
           CI: 'true'
           WAITGRADE_REQUIRE_SNAPSHOTS: '1'
         run: |
-          cargo test -p waitgrade-core --test parity --test transfer_policy_parity
-          cargo test -p gtfs-compiler --test compiler_parity --test registry_reconciliation
-          cargo test -p gtfs-compiler --lib id_buckets::id_buckets_tests
+          nix develop path:./nix -c bash -c '
+            set -euo pipefail
+            cargo test -p waitgrade-core --test parity --test transfer_policy_parity
+            cargo test -p gtfs-compiler --test compiler_parity --test registry_reconciliation
+            cargo test -p gtfs-compiler --lib id_buckets::id_buckets_tests
+          '
 
   verify-web-and-e2e:
     name: Verify Web Parity, Build & Chromium E2E
@@ -258,11 +262,6 @@ jobs:
 
       - name: Setup Node.js and dependencies
         uses: ./.github/actions/setup-node-deps
-
-      - name: Setup CUE (without Cap'n Proto)
-        uses: ./.github/actions/setup-cue-capnp
-        with:
-          install-capnp: 'false'
 
       - name: Run live-snapshot Vitest parity suites
         run: npm run test:snapshots
