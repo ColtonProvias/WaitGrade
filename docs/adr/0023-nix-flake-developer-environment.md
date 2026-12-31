@@ -36,11 +36,15 @@ TL;DR:
   `rust-bin.fromRustupToolchainFile`, reading
   [rust-toolchain.toml](../../rust-toolchain.toml) as the single source of
   truth rather than duplicating the version in the flake.
+- `flake.lock` is the version pin; tools follow nixpkgs unless an override
+  is justified inline.
+- Dependabot updates flake inputs (`nix` ecosystem) and the Dev Container
+  feature (`devcontainers` ecosystem); moving to the next NixOS release
+  branch is a manual bump.
 - Node.js 22 from nixpkgs `nodejs_22`.
-- CUE 0.18.0 fetched from official release tarballs with verified SHA-256
-  per platform.
+- CUE from nixpkgs, removing the tarball + SHA-256 dance from CI.
 - `capnp` from nixpkgs, removing the unpinned `apt` install.
-- ruff 0.17.8, `cargo-deny`, and `cargo-machete` 0.10.1 from Nix.
+- ruff, `cargo-deny`, and `cargo-machete` from nixpkgs.
 - Python 3.12 with a pip venv for `playwright==1.66.1`.
 - `just`, actionlint, `git`, and `jq` from nixpkgs.
 - npm and [package-lock.json](../../package-lock.json) remain the source of
