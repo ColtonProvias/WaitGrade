@@ -1,6 +1,7 @@
 //! Integration tests ensuring `compile_single_feed` applies CUE `transferClass`
 //! and `minGuaranteedConnMin` consistently with `run_compile_with_registry` and
 //! enforces the persisted transfer policy during pair evaluation.
+#![allow(clippy::panic)]
 
 use std::fs;
 

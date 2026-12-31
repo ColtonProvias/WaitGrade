@@ -1,3 +1,6 @@
+// A build script fails the build by panicking; it runs at compile time, never in the Worker.
+#![allow(clippy::panic)]
+
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};

@@ -1,5 +1,14 @@
-# License checks for Rust dependencies (`cargo deny check licenses`). npm packages
+# Rust dependency checks (`cargo deny check advisories licenses sources`). npm packages
 # are checked separately by scripts/check-licenses.ts (`npm run lint:licenses`).
+
+# RustSec security advisories for any dependency.
+[advisories]
+
+# Dependencies may only come from crates.io.
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+
 [licenses]
 allow = ["Apache-2.0", "MIT", "Unicode-3.0", "Zlib"]
 
