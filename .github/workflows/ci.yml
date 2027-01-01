@@ -54,6 +54,9 @@ jobs:
       - name: Run actionlint workflow validation
         run: nix develop path:./nix -c actionlint -color
 
+      - name: Run shell lint (ShellCheck)
+        run: nix develop path:./nix -c npm run lint:sh
+
       - name: Run Python lint (Ruff)
         run: nix develop path:./nix -c ruff check e2e scripts
 

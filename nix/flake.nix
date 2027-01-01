@@ -52,6 +52,7 @@
               pkgs.python312
               pkgs.just
               pkgs.actionlint
+              pkgs.shellcheck
               pkgs.git
               pkgs.jq
             ];

@@ -8,7 +8,7 @@
   ],
   "ignore": ["testing/visual-harness/harness.css"],
   "ignoreExportsUsedInFile": true,
-  "ignoreBinaries": ["cue", "ruff"],
+  "ignoreBinaries": ["cue", "ruff", "shellcheck"],
   "ignoreDependencies": ["axe-core", "wrangler"],
   "ignoreIssues": {
     "src/**/*.astro": ["types"],

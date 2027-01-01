@@ -60,6 +60,7 @@
     "lint:md": "markdownlint-cli2 \"AGENTS.md\" \"README.md\" \"docs/**/*.md\"",
     "lint:py": "ruff check e2e scripts && ruff format --check e2e scripts",
     "lint:rs": "cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings",
+    "lint:sh": "shellcheck $(git ls-files '*.sh')",
     "lint:sizes": "tsx scripts/check-file-size-limits.ts",
     "lint:licenses": "tsx scripts/check-licenses.ts",
     "lint:data": "tsx scripts/check-tracked-data.ts",
@@ -72,7 +73,7 @@
     "format:check": "prettier --check .",
     "format:rs": "cargo fmt --all",
     "lint": "npm run lint:ts && npm run lint:css && npm run lint:md && npm run format:check && npm run lint:sizes && npm run lint:licenses && npm run lint:data && npm run lint:filenames && npm run lint:units && npm run lint:dup && npm run lint:knip && npm run lint:test-placement",
-    "lint:all": "npm run lint && npm run lint:py && npm run lint:rs",
+    "lint:all": "npm run lint && npm run lint:py && npm run lint:rs && npm run lint:sh",
     "lint:knip": "knip"
   },
   "dependencies": {
