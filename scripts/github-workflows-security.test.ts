@@ -304,6 +304,12 @@ describe('.github workflows and composite actions security hardening', () => {
     expect(ciYml).toContain('npm run ci:check-purge');
     expect(ciYml).toContain('npm run ci:check-changed-feeds -- --base-sha');
     expect(ciYml).toContain('name: cloudflare-worker-output');
+    expect(ciYml).toContain(
+      "reassemble_required: ${{ steps.prod_changes.outputs.reassemble_required == 'true' || (github.event_name != 'pull_request' && steps.live_baseline.outputs.geo-cache-hit != 'true') }}",
+    );
+    expect(ciYml).toContain(
+      "REASSEMBLE_REQUIRED: ${{ steps.prod_changes.outputs.reassemble_required == 'true' || steps.live_baseline.outputs.geo-cache-hit != 'true' }}",
+    );
 
     const e2eSection = ciYml.slice(
       ciYml.indexOf('  e2e:'),

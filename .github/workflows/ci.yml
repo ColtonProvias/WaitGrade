@@ -71,7 +71,7 @@ jobs:
       deployments: read
     outputs:
       code_changed: ${{ steps.prod_changes.outputs.code_changed }}
-      reassemble_required: ${{ steps.prod_changes.outputs.reassemble_required }}
+      reassemble_required: ${{ steps.prod_changes.outputs.reassemble_required == 'true' || (github.event_name != 'pull_request' && steps.live_baseline.outputs.geo-cache-hit != 'true') }}
       purge_cache: ${{ steps.check_purge.outputs.purge_cache }}
 
     steps:
@@ -143,7 +143,7 @@ jobs:
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           IS_DISPATCH: ${{ github.event_name == 'workflow_dispatch' }}
-          REASSEMBLE_REQUIRED: ${{ steps.prod_changes.outputs.reassemble_required }}
+          REASSEMBLE_REQUIRED: ${{ steps.prod_changes.outputs.reassemble_required == 'true' || steps.live_baseline.outputs.geo-cache-hit != 'true' }}
         run: |
           if [ "${IS_DISPATCH}" = "true" ] || [ "${REASSEMBLE_REQUIRED}" = "true" ]; then
             nix develop path:./nix -c npm run refresh:gtfs -- --only-missing

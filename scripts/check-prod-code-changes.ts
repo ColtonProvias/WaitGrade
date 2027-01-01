@@ -59,7 +59,9 @@ const REASSEMBLE_PREFIXES = [
   'schemas/',
   'crates/waitgrade-core/',
   'tools/gtfs-compiler/',
+  'scripts/geo/',
 ];
+const REASSEMBLE_FILES = new Set(['scripts/build-geo-gazetteer.ts']);
 const GITHUB_API_HEADERS = {
   Accept: 'application/vnd.github+json',
   'X-GitHub-Api-Version': '2022-11-28',
@@ -113,7 +115,10 @@ export function isReassemblePath(filePath: string): boolean {
   ) {
     return false;
   }
-  return REASSEMBLE_PREFIXES.some((prefix) => norm.startsWith(prefix));
+  return (
+    REASSEMBLE_FILES.has(norm) ||
+    REASSEMBLE_PREFIXES.some((prefix) => norm.startsWith(prefix))
+  );
 }
 
 async function fetchJson(
