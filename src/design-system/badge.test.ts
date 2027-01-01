@@ -74,6 +74,51 @@ describe('WaitGrade SVG badge & schedule bar generator (ADR 0014)', () => {
     expect(microHtml).toContain('Weekend');
   });
 
+  it.each([
+    ['right', 'B', 'WaitGrade Weekday A, Weekend B'],
+    ['right', 'A', 'WaitGrade Daily A'],
+    ['bottom', 'B', 'WaitGrade Weekday A, Weekend B'],
+    ['stack_right', 'B', 'WaitGrade Weekday A (frequent), Weekend B (hourly)'],
+    ['stack_right', 'A', 'WaitGrade Daily A (frequent/hourly)'],
+  ] as const)(
+    'announces only visible sublabels in %s badges with weekend %s',
+    (lockup, we, label) => {
+      const options = {wd: 'A', we, lockup, wdSub: 'frequent', weSub: 'hourly'};
+
+      const html = renderBadgeHtml(options);
+      const svg = renderBadgeSvg(options);
+
+      expect(html).toContain(`aria-label="${label}"`);
+      expect(svg).toContain(`aria-label="${label}"`);
+      expect(svg).toContain(`<title>${label}</title>`);
+    },
+  );
+
+  it.each([
+    ['0', false],
+    ['false', false],
+    ['NO', false],
+    ['TrUe', true],
+    [null, true],
+  ])('renders equal grades according to condense=%s', async (value, daily) => {
+    const url = new URL('https://waitgrade.org/badge/custom.svg?wd=A&we=A');
+    if (typeof value === 'string') {
+      url.searchParams.set('condense', value);
+    }
+
+    const response = await getCustomBadge({
+      url,
+      request: new Request(url),
+    } as Parameters<typeof getCustomBadge>[0]);
+    const svg = await response.text();
+
+    expect(response.status).toBe(200);
+    const labels = [...svg.matchAll(/>(DAILY|WD|WE)\s*<\/text>/g)].map(
+      ([, label]) => label,
+    );
+    expect(labels).toEqual(daily ? ['DAILY'] : ['WD', 'WE']);
+  });
+
   it('coerces lockup=none on /badge/custom.svg to right with logo mark', () => {
     const opts = parseBadgeQuery(
       new URL(
@@ -199,6 +244,7 @@ describe('WaitGrade SVG badge & schedule bar generator (ADR 0014)', () => {
   it('renders HTML badges with 1C-Underline and 24/7 aria-label without star glyphs', () => {
     // Act
     const html247 = renderBadgeHtml({
+      lockup: 'stack_right',
       wd: 'A',
       we: 'F',
       wd247: true,
