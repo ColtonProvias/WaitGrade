@@ -29,6 +29,16 @@ export const EDGE_REDIRECT_CACHE_CONTROL = 'public, max-age=86400';
 export const EDGE_SVG_CSP =
   "default-src 'none'; style-src 'unsafe-inline'; sandbox";
 
+/** Baseline Content-Security-Policy for HTML pages: no plugin content, no off-site `<base>`. */
+export const HTML_CSP = "object-src 'none'; base-uri 'self'";
+
+/**
+ * Permissions-Policy for HTML pages: geolocation stays available to the site for "Use my
+ * location", and the camera, microphone, payment, and USB APIs, which it never uses, are off.
+ */
+export const HTML_PERMISSIONS_POLICY =
+  'camera=(), geolocation=(self), microphone=(), payment=(), usb=()';
+
 /** X-Robots-Tag directive applied to API and SVG badge responses. */
 export const ROBOTS_NOINDEX_NOFOLLOW = 'noindex, nofollow';
 

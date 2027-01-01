@@ -8,15 +8,17 @@ import {
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {isValidSlug, resolveOrEvaluateLineEdge} from '../src/data/edge.js';
+import {isValidSlug, resolveOrEvaluateLineEdge} from '../data/edge.js';
 import {
+  applySnapshotPageHeaders,
   corsPreflightResponse,
   matchesIfNoneMatch,
   safeDecodeParam,
-} from '../src/http/edge-http.js';
-import {loadEdgeAgencyReport} from '../src/data/edge-storage.js';
-import {getAgencyReport, getAgencyReportLocal} from '../src/data/local.js';
-import {onRequest} from '../src/middleware.js';
+} from './edge-http.js';
+import {loadEdgeAgencyReport} from '../data/edge-storage.js';
+import {getAgencyReport, getAgencyReportLocal} from '../data/local.js';
+import {HTML_CSP, HTML_PERMISSIONS_POLICY} from '../core/constants.js';
+import {onRequest} from '../middleware.js';
 
 const mockEnv = vi.hoisted(() => ({
   DATA_BUCKET: undefined as
@@ -83,7 +85,10 @@ describe('edge parameter & HTTP security helpers', () => {
       url: string,
       next: () => Promise<Response>,
     ): Promise<Response> => {
-      const res = await onRequest({request: new Request(url)} as never, next);
+      const res = await onRequest(
+        {request: new Request(url)} as Parameters<typeof onRequest>[0],
+        next,
+      );
       if (!(res instanceof Response)) {
         throw new Error(`Expected Response from middleware for ${url}`);
       }
@@ -132,6 +137,50 @@ describe('edge parameter & HTTP security helpers', () => {
     );
     expect(wwwRes.status).toBe(200);
     expect(await wwwRes.text()).toBe('passed through');
+  });
+
+  it('applies the baseline CSP and Permissions-Policy on non-embed SSR HTML', async () => {
+    const res = await onRequest(
+      {
+        request: new Request('https://waitgrade.org/agency/caltrain'),
+      } as Parameters<typeof onRequest>[0],
+      async () =>
+        new Response('<html>ok</html>', {
+          headers: {'Content-Type': 'text/html; charset=utf-8'},
+        }),
+    );
+
+    if (!(res instanceof Response)) {
+      throw new Error('Expected a Response from the middleware');
+    }
+    expect([
+      res.headers.get('Content-Security-Policy'),
+      res.headers.get('Permissions-Policy'),
+    ]).toEqual([HTML_CSP, HTML_PERMISSIONS_POLICY]);
+  });
+
+  it('keeps geolocation available to the site for "Use my location"', () => {
+    expect(HTML_PERMISSIONS_POLICY.split(', ')).toContain('geolocation=(self)');
+  });
+
+  it('keeps the baseline CSP and Permissions-Policy on 304 page responses', async () => {
+    const request = new Request('https://waitgrade.org/agency/caltrain', {
+      headers: {'If-None-Match': '*'},
+    });
+
+    const notModified = await applySnapshotPageHeaders(
+      request,
+      {status: 200, headers: new Headers()},
+      true,
+      false,
+      'caltrain',
+    );
+
+    expect([
+      notModified?.status,
+      notModified?.headers.get('Content-Security-Policy'),
+      notModified?.headers.get('Permissions-Policy'),
+    ]).toEqual([304, HTML_CSP, HTML_PERMISSIONS_POLICY]);
   });
 
   it('rejects traversal slugs in edge and local agency/line report loaders', async () => {
@@ -310,6 +359,8 @@ describe('public/robots.txt and public/_headers policy', () => {
       'X-Content-Type-Options: nosniff',
       'Referrer-Policy: strict-origin-when-cross-origin',
       'X-Frame-Options: DENY',
+      `Content-Security-Policy: ${HTML_CSP}`,
+      `Permissions-Policy: ${HTML_PERMISSIONS_POLICY}`,
     ]);
     expect(sections.get('/_astro/*')).toEqual([
       'Cache-Control: public, max-age=31536000, immutable',

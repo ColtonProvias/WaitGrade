@@ -4,6 +4,8 @@ import {
   EDGE_PAGE_CACHE_CONTROL,
   EDGE_REDIRECT_CACHE_CONTROL,
   EDGE_SVG_CSP,
+  HTML_CSP,
+  HTML_PERMISSIONS_POLICY,
   ROBOTS_NOINDEX_FOLLOW,
   ROBOTS_NOINDEX_NOFOLLOW,
   SPEC_HEADER_NAME,
@@ -327,6 +329,8 @@ export async function applySnapshotPageHeaders(
     const headers = new Headers(response.headers);
     headers.set('X-Frame-Options', 'DENY');
     headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+    headers.set('Content-Security-Policy', HTML_CSP);
+    headers.set('Permissions-Policy', HTML_PERMISSIONS_POLICY);
     return new Response(null, {status: 304, headers});
   }
   return null;

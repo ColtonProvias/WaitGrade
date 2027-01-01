@@ -1,4 +1,5 @@
 import {defineMiddleware} from 'astro:middleware';
+import {HTML_CSP, HTML_PERMISSIONS_POLICY} from './core/constants.js';
 
 function withMissingHeaders(
   response: Response,
@@ -27,7 +28,8 @@ function withMissingHeaders(
 }
 
 /**
- * Applies default clickjacking and referrer headers on non-embed SSR HTML responses.
+ * Applies default clickjacking, referrer, CSP, and Permissions-Policy headers on non-embed
+ * SSR HTML responses; `public/_headers` sets the same ones on prerendered pages.
  * `www.waitgrade.org` requests are redirected earlier, in `src/worker.ts`.
  */
 export const onRequest = defineMiddleware(async (context, next) => {
@@ -43,6 +45,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
       ['X-Frame-Options', 'DENY'],
       ['Referrer-Policy', 'strict-origin-when-cross-origin'],
       ['X-Content-Type-Options', 'nosniff'],
+      ['Content-Security-Policy', HTML_CSP],
+      ['Permissions-Policy', HTML_PERMISSIONS_POLICY],
     ]);
   }
   return response;
