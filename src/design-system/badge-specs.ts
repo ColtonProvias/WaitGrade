@@ -246,7 +246,9 @@ export function parseBadgeQuery(url: URL): ParsedBadgeQuery {
       : 'compact';
   const surface: BadgeSurface =
     (sp.get('surface') ?? 'light').toLowerCase() === 'dark' ? 'dark' : 'light';
-  const condense = (sp.get('condense') ?? '1') !== '0';
+  const condense = !['0', 'false', 'no'].includes(
+    (sp.get('condense') ?? '').trim().toLowerCase(),
+  );
   const width: BadgeWidthMode =
     (sp.get('width') ?? 'fixed').toLowerCase() === 'slim' ? 'slim' : 'fixed';
   const lmRaw = sp.get('label_mode')?.toLowerCase();
