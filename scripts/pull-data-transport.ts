@@ -33,6 +33,9 @@ export const DEFAULT_RETRY_DELAY_MS = 300;
 /** Default pull concurrency for HTTP, local-dir, and Wrangler fallback transports. */
 export const DEFAULT_NON_S3_CONCURRENCY = 8;
 
+/** Default largest accepted payload per file, in bytes, for HTTP and Wrangler pulls. */
+const DEFAULT_MAX_PAYLOAD_BYTES = 32 * 1024 * 1024;
+
 /** Command execution signature matching `execFile` for Wrangler R2 fallback tests. */
 export type PullWranglerExecFn = (
   file: string,
@@ -67,6 +70,8 @@ export interface PullTransportOptions {
   s3Transport?: R2S3Transport;
   /** Optional Wrangler command runner override for unit tests. */
   wranglerExec?: PullWranglerExecFn;
+  /** Largest accepted payload per file in bytes for HTTP and Wrangler pulls (default 32 MiB). */
+  maxPayloadBytes?: number;
 }
 
 /** Resolved S3 transport and ownership flag returned by {@link resolvePullR2Transport}. */
@@ -124,6 +129,7 @@ export async function fetchPullPayload(
   resolveLocalPath: (rootDir: string, rel: string) => string,
 ): Promise<Uint8Array> {
   const timeoutMs = opts.requestTimeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS;
+  const maxBytes = opts.maxPayloadBytes ?? DEFAULT_MAX_PAYLOAD_BYTES;
   const retryOpts: RetryR2Options = {
     maxAttempts: 3,
     baseDelayMs: opts.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS,
@@ -168,7 +174,7 @@ export async function fetchPullPayload(
         {
           cwd: REPO_ROOT,
           encoding: 'buffer',
-          maxBuffer: 32 * 1024 * 1024,
+          maxBuffer: maxBytes,
           timeout: timeoutMs,
         },
       );
@@ -191,6 +197,51 @@ export async function fetchPullPayload(
       err.status = res.status;
       throw err;
     }
-    return new Uint8Array(await res.arrayBuffer());
+    return readPayloadWithLimit(res, `${base}/${cleanRel}`, maxBytes);
   }, retryOpts);
+}
+
+/**
+ * Reads a response body, rejecting a declared `Content-Length` over `maxBytes` before
+ * reading and cancelling the stream once more than `maxBytes` have arrived.
+ */
+async function readPayloadWithLimit(
+  res: Response,
+  url: string,
+  maxBytes: number,
+): Promise<Uint8Array> {
+  const declared = Number(res.headers.get('content-length'));
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    await res.body?.cancel().catch(() => {});
+    throw new Error(
+      `Content-Length ${declared} exceeds the ${maxBytes}-byte payload limit fetching ${url}`,
+    );
+  }
+  if (!res.body) {
+    return new Uint8Array(await res.arrayBuffer());
+  }
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const {done, value} = await reader.read();
+    if (done) {
+      break;
+    }
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel().catch(() => {});
+      throw new Error(
+        `Response body exceeded the ${maxBytes}-byte payload limit fetching ${url}`,
+      );
+    }
+    chunks.push(value);
+  }
+  const payload = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    payload.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return payload;
 }
