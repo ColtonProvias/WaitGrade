@@ -120,8 +120,7 @@ export function renderBadgeSvg(opts: BadgeOptions): string {
     opts.labelMode ??
     (size === 'micro' || size === 'compact' ? 'compact' : 'full');
   const lbl = resolveLabels(labelMode);
-  const wdSub = opts.wdSub ?? '';
-  const weSub = opts.weSub ?? '';
+  const {wdSub = '', weSub = ''} = lockup === 'stack_right' ? opts : {};
   const uid = opts.uid
     ? safeId(opts.uid)
     : safeId(
