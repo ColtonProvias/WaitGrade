@@ -711,7 +711,11 @@ export function StationBoard({
                 const wdStr = wdSpacing
                   ? `${wdSpacing} weekday`
                   : `0 weekday ${rowNouns.plural}`;
-                const metaLine = `${row.operator} · ${row.tier} · ${formatDistanceKm(row.distanceKm)} · ${row.durMin ? `~${formatDuration(row.durMin)} ride · ` : ''}${row.wdGrade === '—' ? `Weekends only (${weSpacing ?? '—'})` : row.weGrade === '—' ? `Weekdays only (0 weekend ${rowNouns.plural})` : `${wdStr} · ${waitWord(row.wdGrade, rowNouns.plural)}`}`;
+                const scheduleCopy = wdGrade === '—' && weGrade === '—' ? 'No scheduled service'
+                  : wdGrade === '—' ? `Weekends only (${weSpacing ?? '—'})`
+                  : weGrade === '—' ? `Weekdays only (0 weekend ${rowNouns.plural})`
+                  : `${wdStr} · ${waitWord(wdGrade, rowNouns.plural)}`;
+                const metaLine = `${row.operator} · ${row.tier} · ${formatDistanceKm(row.distanceKm)} · ${row.durMin ? `~${formatDuration(row.durMin)} ride · ` : ''}${scheduleCopy}`;
 
                 const transferCue = formatStationRowTransferCue(row);
                 const content = (
