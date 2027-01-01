@@ -25,12 +25,14 @@ export interface SizeBudgets {
 
 /**
  * Measured in December 2026: WASM 707,999 bytes (after adding
- * `evaluate_line_report`); Worker code 613,104 bytes gzipped. The Worker
- * budget leaves more headroom for pages still being added.
+ * `evaluate_line_report`). Measured in January 2027: live Worker code
+ * 800,949 bytes gzipped across 7,844 static assets after coverage expansion.
+ * Removing `/data/v1/*` filenames from Astro's `manifest.assets` is tracked
+ * in #564.
  */
 export const BUDGETS: SizeBudgets = {
   wasmBytes: 760_000,
-  workerGzipBytes: 800_000,
+  workerGzipBytes: 950_000,
 };
 
 /** Measured sizes compared against {@link SizeBudgets}. */

@@ -102,7 +102,7 @@ authoritative sources, and verification workflow for contributors and agents.
   allowlisted math and methodology files.
 - **Static quality & security gates:** `npm run lint:knip` (unused exports and
   deps), `npm run lint:dup` (`jscpd` ≤ 1.25%), `scripts/check-bundle-sizes.ts`
-  (WASM ≤ 760 KB, gzipped Worker ≤ 800 KB), `SPEC_VERSION` constant (never
+  (WASM ≤ 760 KB, gzipped Worker ≤ 950 KB), `SPEC_VERSION` constant (never
   hardcode `'0.4'`), `src/design-system/tokens.ts` to
   `src/styles/theme-civic-slate.css` parity (no undefined `var(--*)`, no
   `box-shadow`, system-driven theme only), and GitHub Actions security tests
