@@ -261,22 +261,38 @@ async function fetchConditionalZipOnce(
     }
     throw new Error(msg);
   }
+  const {bytes, zipSha256} = await writeZipResponseAtomically(
+    res,
+    url,
+    destPath,
+    maxBytes,
+  );
+  return {
+    status: res.status,
+    zipSha256,
+    bytes,
+    etag: res.headers.get('etag') ?? undefined,
+    lastModified: res.headers.get('last-modified') ?? undefined,
+  };
+}
+
+/**
+ * Streams a zip response to `destPath` atomically: writes a temporary file, rejecting a
+ * declared or streamed size over `maxBytes` and a body that is not a zip archive, then
+ * renames it into place, removing the temporary file on any error.
+ */
+export async function writeZipResponseAtomically(
+  res: Response,
+  url: string,
+  destPath: string,
+  maxBytes: number,
+): Promise<{bytes: number; zipSha256: string}> {
+  assertValidMaxBytes(maxBytes);
   const tmpPath = `${destPath}.tmp.${process.pid}.${++tmpFileCounter}`;
   try {
-    const {bytes, zipSha256} = await streamResponseToTempZip(
-      res,
-      url,
-      tmpPath,
-      maxBytes,
-    );
+    const result = await streamResponseToTempZip(res, url, tmpPath, maxBytes);
     renameSync(tmpPath, destPath);
-    return {
-      status: res.status,
-      zipSha256,
-      bytes,
-      etag: res.headers.get('etag') ?? undefined,
-      lastModified: res.headers.get('last-modified') ?? undefined,
-    };
+    return result;
   } catch (err) {
     cleanupTempFile(tmpPath);
     throw err;
