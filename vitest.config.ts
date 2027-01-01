@@ -2,6 +2,8 @@ import {configDefaults, defineConfig} from 'vitest/config';
 
 export default defineConfig({
   test: {
+    // Builds the untracked WASM binary when it is missing or outdated (#436).
+    globalSetup: ['testing/ensure-wasm-global-setup.ts'],
     exclude: [
       ...configDefaults.exclude,
       'bazel-*/**',
