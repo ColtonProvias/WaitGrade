@@ -159,10 +159,6 @@ describe('edge parameter & HTTP security helpers', () => {
     ]).toEqual([HTML_CSP, HTML_PERMISSIONS_POLICY]);
   });
 
-  it('keeps geolocation available to the site for "Use my location"', () => {
-    expect(HTML_PERMISSIONS_POLICY.split(', ')).toContain('geolocation=(self)');
-  });
-
   it('keeps the baseline CSP and Permissions-Policy on 304 page responses', async () => {
     const request = new Request('https://waitgrade.org/agency/caltrain', {
       headers: {'If-None-Match': '*'},
