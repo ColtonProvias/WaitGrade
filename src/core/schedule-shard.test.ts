@@ -21,9 +21,15 @@ import {
   requireStation,
 } from '../../testing/schedule-shard-assertions.js';
 
+// Read-only full-network index.json is tens of MiB; parse it once per worker.
+let cachedIndex: SiteIndex | null = null;
+
 function loadIndex(): SiteIndex {
-  const raw = fs.readFileSync(path.join(DATA_ROOT, 'index.json'), 'utf8');
-  return JSON.parse(raw) as SiteIndex;
+  if (!cachedIndex) {
+    const raw = fs.readFileSync(path.join(DATA_ROOT, 'index.json'), 'utf8');
+    cachedIndex = JSON.parse(raw) as SiteIndex;
+  }
+  return cachedIndex;
 }
 
 let cachedEvaluatorPromise: Promise<WasmShardEvaluator> | null = null;
@@ -211,7 +217,7 @@ describe.skipIf(
         trip.combined.summary.weekdayGrade,
       );
     }
-  });
+  }, 30_000);
 
   it('preserves GTFS route_color branding with WCAG >= 4.5:1 text contrast across newer metro stations', async () => {
     const index = loadIndex();
@@ -273,7 +279,7 @@ describe.skipIf(
         expect(ratio).toBeGreaterThanOrEqual(4.5);
       }
     }
-  });
+  }, 30_000);
 
   it('evaluates non-preset Caltrain pair redwood-city -> mountain-view via WASM fast', async () => {
     const ev = await getEvaluator();
@@ -479,7 +485,7 @@ describe.skipIf(
     expect(
       newarkHub.destinations.some((d) => d.destSlug === slugOf('usphl-phl')),
     ).toBe(true);
-  });
+  }, 30_000);
 
   it('evaluates NYC corridors (MTA Subway 24/7 fast warm, Metro-North, Amtrak+NJT, PATH)', async () => {
     const index = loadIndex();
@@ -1040,5 +1046,5 @@ describe.skipIf(
       'usq->wtc',
     );
     expect(usqWtc.combined.summary.weekdayGrade).toBe('B');
-  });
+  }, 30_000);
 });
