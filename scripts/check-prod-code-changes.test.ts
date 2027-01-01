@@ -7,7 +7,7 @@ import {
   isProductionDeployPath,
   isReassemblePath,
   writeGithubProdChangeOutputs,
-} from '../scripts/check-prod-code-changes.ts';
+} from './check-prod-code-changes.js';
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -73,6 +73,9 @@ describe('isReassemblePath', () => {
     'tools/gtfs-compiler/src/assemble.rs',
     'crates/waitgrade-core/src/lib.rs',
     'schemas/schedule.capnp',
+    'scripts/geo/fetch-geonames.ts',
+    'scripts/geo/fetch-wof.ts',
+    'scripts/build-geo-gazetteer.ts',
   ])('returns true for %s', (filePath) => {
     expect(isReassemblePath(filePath)).toBe(true);
   });
@@ -84,6 +87,7 @@ describe('isReassemblePath', () => {
     'config/README.md',
     'config/vet_test.sh',
     'crates/waitgrade-core/src/lib.test.ts',
+    'scripts/geo/fetch-geonames.test.ts',
   ])('returns false for %s', (filePath) => {
     expect(isReassemblePath(filePath)).toBe(false);
   });
