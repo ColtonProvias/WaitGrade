@@ -49,9 +49,20 @@ authoritative sources, and verification workflow for contributors and agents.
 
 ## Engineering & code style
 
-- **Google Style Guides (tool-first):** Let repo linters and formatters own
-  syntax and formatting. Focus code and reviews on naming, why-comments, and
-  idioms.
+- **Google Style Guides (tool-first):** The Google style guides are the
+  standard for each language; linters and formatters are a quick automated
+  check, not a substitute. Review still focuses on what tools can't catch —
+  naming, why-comments, and idioms.
+  - [TypeScript](https://google.github.io/styleguide/tsguide.html) ·
+    [JavaScript](https://google.github.io/styleguide/jsguide.html) ·
+    [HTML/CSS](https://google.github.io/styleguide/htmlcssguide.html) ·
+    [Python](https://google.github.io/styleguide/pyguide.html) ·
+    [Shell](https://google.github.io/styleguide/shellguide.html) ·
+    [Rust](https://google.github.io/styleguide/rustguide.html) ·
+    [Markdown](https://google.github.io/styleguide/docguide/style.html) ·
+    [JSON](https://google.github.io/styleguide/jsoncguide.html)
+  - Astro uses the TypeScript and HTML/CSS style guides. CUE, YAML, and TOML
+    have no Google style guide; repo linters and formatters govern those.
 - **Subtractive-first simplicity:** Follow `Delete → Update → Extend → Replace
   → Add`. Check Chesterton's Fence before deleting, prefer explicit code over
   speculative single-caller abstractions, and back claims with tests,
