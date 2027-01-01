@@ -1,11 +1,12 @@
 import {execFileSync} from 'node:child_process';
-import {existsSync, readFileSync, writeFileSync} from 'node:fs';
+import {existsSync, readFileSync} from 'node:fs';
 import {SPEC_VERSION} from '../../src/core/constants.js';
 import type {
   GeoPlaceEntry,
   GeoPlaceKind,
   RegionId,
 } from '../../src/core/types.js';
+import {writeZipResponseAtomically} from '../refresh-feeds-fetch.js';
 import type {GeoBbox} from './build-boundaries.js';
 import {
   asciiFold,
@@ -76,11 +77,21 @@ interface ZipMeta {
   isZcta: boolean;
 }
 
-/** Downloads a zip archive to `destPath` unless a valid cached copy exists. */
+/**
+ * Largest accepted GeoNames or Census archive, in bytes. The largest, `cities500.zip`,
+ * was 13,982,891 bytes in December 2026.
+ */
+const MAX_GEO_ZIP_BYTES = 64 * 1024 * 1024;
+
+/**
+ * Downloads a zip archive to `destPath` unless a valid cached copy exists, rejecting one
+ * larger than `maxBytes` and writing it atomically.
+ */
 export async function ensureCachedZip(
   url: string,
   destPath: string,
   refresh: boolean,
+  maxBytes: number = MAX_GEO_ZIP_BYTES,
 ): Promise<void> {
   if (!refresh && existsSync(destPath)) {
     const head = readFileSync(destPath).subarray(0, 4);
@@ -102,17 +113,7 @@ export async function ensureCachedZip(
   if (!res.ok) {
     throw new Error(`HTTP ${res.status} downloading ${url}`);
   }
-  const bytes = new Uint8Array(await res.arrayBuffer());
-  if (
-    bytes.length < 100 ||
-    bytes[0] !== 0x50 ||
-    bytes[1] !== 0x4b ||
-    bytes[2] !== 0x03 ||
-    bytes[3] !== 0x04
-  ) {
-    throw new Error(`Invalid zip archive downloaded from ${url}`);
-  }
-  writeFileSync(destPath, bytes);
+  await writeZipResponseAtomically(res, url, destPath, maxBytes);
 }
 
 /** Extracts a single UTF-8 text entry from a local zip archive using `unzip -p`. */
