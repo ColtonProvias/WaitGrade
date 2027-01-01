@@ -41,8 +41,7 @@ export function renderBadgeHtml(opts: BadgeOptions): string {
   const slim = (opts.width ?? 'fixed') !== 'fixed';
   const labelMode: BadgeLabelMode = opts.labelMode ?? 'full';
   const lbl = resolveLabels(labelMode);
-  const wdSub = opts.wdSub ?? '';
-  const weSub = opts.weSub ?? '';
+  const {wdSub = '', weSub = ''} = lockup === 'stack_right' ? opts : {};
   const glyphOnDark = !darkSurface;
   const isCondensed = condense && shouldCondenseDaily(wdG, weG, wd247, we247);
   const a11yAttrs = `role="img" aria-label="${xmlEsc(formatBadgeAriaLabel(wdG, weG, isCondensed, wdSub, weSub, wd247, we247))}"`;
