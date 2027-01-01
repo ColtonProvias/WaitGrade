@@ -372,7 +372,14 @@ export async function runSmokeChecks(
     errorLog(
       `${opts.primaryBaseUrl} failed after ${opts.primaryRetries} attempts.`,
     );
-    await fetchImpl(`${opts.primaryBaseUrl}/api/v1/health`).catch(() => {});
+    const healthUrl = `${opts.primaryBaseUrl}/api/v1/health`;
+    try {
+      const health = await fetchImpl(healthUrl);
+      errorLog(`Diagnostic ${healthUrl}: HTTP ${health.status}`);
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      errorLog(`Diagnostic ${healthUrl} failed: ${reason}`);
+    }
   } else {
     errorLog('Post-refresh live smoke checks failed.');
   }
