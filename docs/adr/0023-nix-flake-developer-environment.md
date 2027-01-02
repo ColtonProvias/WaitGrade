@@ -61,7 +61,8 @@ TL;DR:
 - Flake tools run through `nix develop path:./nix -c`: CUE, Cap'n Proto,
   ruff, `cargo-deny`, `cargo-machete`, and actionlint.
 - Rust stays on `setup-rust` with the toolchain channel read from
-  `rust-toolchain.toml`; Node + npm stay on `setup-node-deps`; Playwright
+  `rust-toolchain.toml`; Node + npm stay on `setup-node-deps` for jobs that
+  run `npm ci` (others take Node from the flake devshell); Playwright
   stays on `setup-playwright`.
 - A parity check in the lint job asserts the devshell's Node major (via the
   flake) matches the `setup-node-deps` pin; a lock bump that changes the
