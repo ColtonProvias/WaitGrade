@@ -118,9 +118,10 @@ export const VERIFY_STAGES: readonly VerifyStage[] = [
     commands: [{cmd: 'npm', args: ['run', 'test:a11y']}],
   },
   {
-    name: 'visual',
-    description: 'Playwright component and full-page visual diff suite',
+    name: 'rendering',
+    description:
+      'Playwright structural rendering checks (themes, overflow, key content)',
     fast: false,
-    commands: [{cmd: 'npm', args: ['run', 'test:visual']}],
+    commands: [{cmd: 'npm', args: ['run', 'test:rendering']}],
   },
 ];

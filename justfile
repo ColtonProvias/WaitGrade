@@ -33,8 +33,8 @@ verify-e2e:
 verify-a11y:
     npm run test:a11y
 
-verify-visual:
-    npm run test:visual
+verify-rendering:
+    npm run test:rendering
 
 build-fixtures:
     npm run build:fixtures
