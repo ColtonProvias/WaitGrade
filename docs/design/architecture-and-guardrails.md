@@ -349,7 +349,7 @@ Budgets are enforced in `tools/gtfs-compiler/src/snapshot_caps.rs`,
 - Fast inner loop: `npm run verify:fast` (or `just check`).
 - Full CI-parity gate: `npm run verify` (or `just verify`), covering `lint-web`,
   `lint-py`, `schemas`, `wasm-drift`, `fixture`, `rust`, `unit`, `build-check`,
-  `e2e`, `a11y`, and `visual`.
+  `e2e`, `a11y`, and `rendering`.
 - Focused checks:
   - `npm run lint:ts` (includes `src/` layer DAG and `import-x/no-cycle`).
   - `npm run lint:units` (`scripts/check-unit-conventions.ts`, SI-safe units).
