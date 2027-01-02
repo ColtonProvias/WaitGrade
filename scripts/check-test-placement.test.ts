@@ -64,13 +64,13 @@ describe('isAllowedLegacyTestsChange', () => {
     expect(allowed).toBe(true);
   });
 
-  it('allows modification of existing visual snapshot PNG baselines', () => {
+  it('rejects modification of a snapshot PNG under tests/', () => {
     const allowed = isAllowedLegacyTestsChange({
       status: 'M',
       path: 'tests/visual/__snapshots__/desktop-1440/page-home.png',
     });
 
-    expect(allowed).toBe(true);
+    expect(allowed).toBe(false);
   });
 
   it('rejects adding a unit test under tests/', () => {
@@ -118,15 +118,6 @@ describe('isAllowedLegacyTestsChange', () => {
     expect(allowed).toBe(false);
   });
 
-  it('rejects modifying a visual spec file under tests/', () => {
-    const allowed = isAllowedLegacyTestsChange({
-      status: 'M',
-      path: 'tests/visual/components.visual.spec.ts',
-    });
-
-    expect(allowed).toBe(false);
-  });
-
   it('rejects renaming a file inside tests/', () => {
     const allowed = isAllowedLegacyTestsChange({
       status: 'R100',
@@ -158,14 +149,8 @@ describe('isAllowedLegacyTestsChange', () => {
 });
 
 describe('evaluateFrozenTestsChanges', () => {
-  it('returns no errors for allowed deletions and snapshot updates', () => {
-    const changes = [
-      {status: 'D', path: 'tests/migrated.test.ts'},
-      {
-        status: 'M',
-        path: 'tests/visual/__snapshots__/desktop-1440/page-home.png',
-      },
-    ];
+  it('returns no errors for allowed deletions', () => {
+    const changes = [{status: 'D', path: 'tests/migrated.test.ts'}];
 
     const errors = evaluateFrozenTestsChanges(changes);
 
