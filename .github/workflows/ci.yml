@@ -51,6 +51,16 @@ jobs:
       - name: Setup Nix
         uses: ./.github/actions/setup-nix
 
+      - name: Check Node version pins match the flake
+        run: |
+          shell_major="$(nix develop path:./nix -c node -p 'process.versions.node.split(".")[0]')"
+          pin_major="$(sed -nE "s/^[[:space:]]*default: '([0-9]+)'.*/\1/p" .github/actions/setup-node-deps/action.yml | head -1)"
+          echo "Flake devshell Node major: ${shell_major}; setup-node-deps pin: ${pin_major}"
+          if [ "${shell_major}" != "${pin_major}" ]; then
+            echo "::error::Node major drift: flake provides ${shell_major}, setup-node-deps pins ${pin_major}. Bump the mirror pin deliberately."
+            exit 1
+          fi
+
       - name: Run actionlint workflow validation
         run: nix develop path:./nix -c actionlint -color
 
@@ -365,11 +375,6 @@ jobs:
 
       - name: Setup Nix
         uses: ./.github/actions/setup-nix
-
-      - name: Setup Node.js (for verify runner without npm ci)
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: '22'
 
       - name: Setup Rust toolchain
         uses: ./.github/actions/setup-rust
