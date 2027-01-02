@@ -203,7 +203,9 @@ for (const scheme of COLOR_SCHEMES) {
       await openAndSettle(page, '/explore', scheme, {
         waitForSelector: '.exp-results',
       });
-      const regionBtn = page.getByRole('button', {name: /^Region\b/});
+      const regionSelect = page.getByLabel('Filter by region', {
+        exact: true,
+      });
       if (testInfo.project.name === 'mobile-390') {
         const firstCardBox = await page
           .locator('.exp-mobile-only .wg-mcard')
@@ -221,11 +223,11 @@ for (const scheme of COLOR_SCHEMES) {
           true,
         );
         for (const [label, loc] of [
-          ['Region', regionBtn],
+          ['Region', regionSelect],
           ['Filters & sort', page.locator('.exp-mobile-toggle')],
         ] as const) {
           const box = await loc.boundingBox();
-          expect(box, `Expected ${label} button bounding box`).not.toBeNull();
+          expect(box, `Expected ${label} control bounding box`).not.toBeNull();
           expect(box?.width ?? 0, `${label} width`).toBeGreaterThanOrEqual(
             43.5,
           );
@@ -234,29 +236,20 @@ for (const scheme of COLOR_SCHEMES) {
           );
         }
       }
-      await regionBtn.click();
-      const regionGroup = page.getByRole('group', {name: 'Region options'});
-      await expect(regionGroup).toBeVisible();
-      await expect(regionGroup.getByRole('checkbox')).toHaveCount(
-        CANONICAL_REGION_IDS.length,
+      await expect(regionSelect.locator('option')).toHaveCount(
+        CANONICAL_REGION_IDS.length + 1,
       );
-      await page.waitForTimeout(150);
-      await assertNoAxeViolations(page, `explore region dropdown [${scheme}]`);
-      await page.keyboard.press('Escape');
+      await assertNoAxeViolations(page, `explore region filter [${scheme}]`);
       if (testInfo.project.name === 'desktop-1440') {
         await page.locator('.exp-desktop-only th button').first().click();
       } else {
         await page.locator('.exp-mobile-toggle').click();
         await expect(page.locator('#explore-secondary-filters')).toBeVisible();
       }
-      await page
-        .getByRole('button', {name: /Agency/i})
-        .first()
-        .click();
       await page.waitForTimeout(150);
       await assertNoAxeViolations(
         page,
-        `explore sort + filter dropdown [${scheme}]`,
+        `explore sort + filter controls [${scheme}]`,
       );
     });
 

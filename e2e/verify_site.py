@@ -1770,8 +1770,10 @@ def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
         f"{base_url}/explore?region=bay-area&agency=caltrain",
         wait_until="networkidle",
     )
-    ag_btn = page.get_by_role("button", name="Agency (1)")
-    assert ag_btn.is_visible(), "Expected Agency (1) filter button"
+    ag_select = page.get_by_label("Filter by agency", exact=True)
+    assert ag_select.input_value() == "caltrain", (
+        "Expected Agency filter to show Caltrain"
+    )
     assert page.locator(".exp-results svg").count() >= 1, (
         "Expected WaitGrade badges on /explore station rows"
     )
@@ -1791,10 +1793,10 @@ def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
         f"Expected 'Weekends only' on Broadway row, got {bway_trips!r}"
     )
     explore_search.fill("")
-    ag_btn.click()
-    ag_menu = page.get_by_role("group", name="Agency options")
-    assert ag_menu.get_by_label("Caltrain").is_checked()
-    ag_menu.get_by_role("button", name="All / Clear").click()
+    assert ag_select.input_value() == "caltrain", (
+        "Expected Agency filter to stay on Caltrain after search"
+    )
+    ag_select.select_option("ALL")
     page.wait_for_function(
         "!window.location.search.includes('agency=')", timeout=10000
     )
@@ -2914,12 +2916,11 @@ def run_browser_e2e(base_url: str) -> None:
             ".length > 10",
             timeout=10000,
         )
-        region_btn = page.get_by_role("button", name=re.compile(r"^Region\b"))
-        region_btn.click()
-        region_menu = page.get_by_role("group", name="Region options")
-        assert region_menu.get_by_label("US National", exact=True).count() == 1
-        region_menu.get_by_label("Japan", exact=True).click()
-        page.keyboard.press("Escape")
+        region_select = page.get_by_label("Filter by region", exact=True)
+        assert (
+            region_select.locator("option", has_text="US National").count() == 1
+        )
+        region_select.select_option("japan")
         page.wait_for_function(
             "document.body.innerText.includes('Shinjuku')",
             timeout=10000,
@@ -2932,9 +2933,7 @@ def run_browser_e2e(base_url: str) -> None:
             timeout=10000,
         )
         search_box.fill("")
-        region_btn.click()
-        region_menu = page.get_by_role("group", name="Region options")
-        region_menu.get_by_label("Toronto", exact=True).click()
+        region_select.select_option("toronto")
         page.wait_for_function(
             "document.body.innerText.includes('Union Station')",
             timeout=10000,

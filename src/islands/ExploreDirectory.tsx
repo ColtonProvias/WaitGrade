@@ -10,7 +10,6 @@ import type {
   SiteIndex,
 } from '../core/types.js';
 import {DataExportBar} from '../components/ui/DataExportBar.tsx';
-import {FilterCheckboxDropdown} from '../components/ui/FilterCheckboxDropdown.tsx';
 import {SegmentedControl} from '../components/ui/SegmentedControl.tsx';
 import type {SortState} from '../components/ui/SortableTable.tsx';
 import {renderGradePairHtml} from '../design-system/grade-tile.js';
@@ -602,25 +601,22 @@ export function ExploreDirectory({
         />
 
         <div class="exp-toolbar">
-          <FilterCheckboxDropdown
-            label="Region"
-            selected={
-              regionFilter === 'ALL'
-                ? new Set<string>()
-                : new Set([regionFilter])
-            }
-            options={regionOptions.map((reg) => ({
-              value: reg.id,
-              label: reg.label,
-            }))}
-            onChange={(next) => {
-              const picked = Array.from(next);
-              setRegionFilter(
-                picked.length > 0 ? picked[picked.length - 1] : 'ALL',
-              );
+          <select
+            aria-label="Filter by region"
+            value={regionFilter}
+            onChange={(e) => {
+              setRegionFilter((e.currentTarget as HTMLSelectElement).value);
               resetBrowseState();
             }}
-          />
+            class="select select-bordered select-sm exp-select"
+          >
+            <option value="ALL">All regions</option>
+            {regionOptions.map((reg) => (
+              <option key={reg.id} value={reg.id}>
+                {reg.label}
+              </option>
+            ))}
+          </select>
 
           <button
             type="button"
@@ -640,25 +636,22 @@ export function ExploreDirectory({
             id="explore-secondary-filters"
             class={`exp-secondary${mobileFiltersOpen ? '' : ' is-collapsed'}`}
           >
-            <FilterCheckboxDropdown
-              label="Agency"
-              selected={
-                agencyFilter === 'ALL'
-                  ? new Set<string>()
-                  : new Set([agencyFilter])
-              }
-              options={agencyOptions.map((ag) => ({
-                value: ag.slug,
-                label: ag.label,
-              }))}
-              onChange={(next) => {
-                const picked = Array.from(next);
-                setAgencyFilter(
-                  picked.length > 0 ? picked[picked.length - 1] : 'ALL',
-                );
+            <select
+              aria-label="Filter by agency"
+              value={agencyFilter}
+              onChange={(e) => {
+                setAgencyFilter((e.currentTarget as HTMLSelectElement).value);
                 resetBrowseState();
               }}
-            />
+              class="select select-bordered select-sm exp-select"
+            >
+              <option value="ALL">All agencies</option>
+              {agencyOptions.map((ag) => (
+                <option key={ag.slug} value={ag.slug}>
+                  {ag.label}
+                </option>
+              ))}
+            </select>
             <select
               aria-label="Sort stations"
               value={sortBy}

@@ -118,11 +118,12 @@ function groupButton(groupName: string, buttonName: string): HTMLElement {
 
 async function selectRegion(
   user: ReturnType<typeof userEvent.setup>,
-  label: string,
+  value: string,
 ): Promise<void> {
-  await user.click(screen.getByRole('button', {name: /^Region\b/}));
-  const menu = screen.getByRole('group', {name: 'Region options'});
-  await user.click(within(menu).getByLabelText(label));
+  await user.selectOptions(
+    screen.getByRole('combobox', {name: 'Filter by region'}),
+    value,
+  );
 }
 
 function searchBox(): HTMLElement {
@@ -166,7 +167,7 @@ describe('ExploreDirectory', () => {
     const user = userEvent.setup();
     renderDirectory();
 
-    await selectRegion(user, 'Bay Area');
+    await selectRegion(user, 'bay-area');
 
     await waitFor(() => expect(tableNames()).toEqual(['Remote Only Station']));
     expect(vi.mocked(searchStationsApi).mock.calls[0][0]).toEqual({
@@ -242,7 +243,7 @@ describe('ExploreDirectory', () => {
       );
     const user = userEvent.setup();
     renderDirectory();
-    await selectRegion(user, 'Bay Area');
+    await selectRegion(user, 'bay-area');
     const loadMore = await screen.findByRole('button', {
       name: 'Load +2 more (2 remaining)',
     });
@@ -266,7 +267,7 @@ describe('ExploreDirectory', () => {
     const user = userEvent.setup();
     renderDirectory();
 
-    await selectRegion(user, 'Bay Area');
+    await selectRegion(user, 'bay-area');
 
     expect(await screen.findByRole('alert')).toBeTruthy();
     const names = tableNames();
@@ -284,7 +285,7 @@ describe('ExploreDirectory', () => {
       .mockResolvedValue(makeRemoteResult([REMOTE_ONLY]));
     const user = userEvent.setup();
     renderDirectory();
-    await selectRegion(user, 'Bay Area');
+    await selectRegion(user, 'bay-area');
     const alert = await screen.findByRole('alert');
 
     await user.click(within(alert).getByRole('button', {name: 'Retry'}));
@@ -324,18 +325,13 @@ describe('ExploreDirectory', () => {
       '',
       '/explore?region=bay-area&mode=rail&q=mill&sort=alpha',
     );
-    const user = userEvent.setup();
 
     renderDirectory();
 
     // Each parameter has its own visible effect, and all four reach the API.
-    const regionBtn = screen.getByRole('button', {name: /^Region \(1\)$/});
-    await user.click(regionBtn);
-    const regionMenu = screen.getByRole('group', {name: 'Region options'});
     expect(
-      (within(regionMenu).getByLabelText('Bay Area') as HTMLInputElement)
-        .checked,
-    ).toBe(true);
+      screen.getByRole('combobox', {name: 'Filter by region'}),
+    ).toHaveProperty('value', 'bay-area');
     expect(
       groupButton('Filter by mode', 'Commuter & Rail').getAttribute(
         'aria-pressed',
@@ -363,27 +359,56 @@ describe('ExploreDirectory', () => {
     const user = userEvent.setup();
     renderDirectory();
 
-    await selectRegion(user, 'Bay Area');
+    await selectRegion(user, 'bay-area');
 
     expect(window.location.search).toBe('?region=bay-area');
   });
 
-  it('switches single-select region and clears ?region= via All / Clear', async () => {
+  it('switches single-select region and clears ?region= via All regions', async () => {
     const user = userEvent.setup();
     renderDirectory();
 
-    await selectRegion(user, 'Bay Area');
+    await selectRegion(user, 'bay-area');
     expect(window.location.search).toBe('?region=bay-area');
 
-    const menu = screen.getByRole('group', {name: 'Region options'});
-    await user.click(within(menu).getByLabelText('Japan'));
+    await selectRegion(user, 'japan');
     expect(window.location.search).toBe('?region=japan');
 
-    await user.click(within(menu).getByRole('button', {name: 'All / Clear'}));
+    await selectRegion(user, 'ALL');
     expect(window.location.search).toBe('');
   });
 
-  it('lists all canonical regions inside the Region dropdown without an inline group', async () => {
+  it('filters by agency, replaces the selection, and clears via All agencies', async () => {
+    const user = userEvent.setup();
+    renderDirectory();
+
+    await user.selectOptions(
+      screen.getByRole('combobox', {name: 'Filter by agency'}),
+      'caltrain',
+    );
+
+    await waitFor(() => expect(tableNames()).toEqual(['Remote Only Station']));
+    expect(searchStationsApi).toHaveBeenLastCalledWith(
+      expect.objectContaining({agency: 'caltrain'}),
+      expect.anything(),
+    );
+    expect(window.location.search).toBe('?agency=caltrain');
+
+    // Single-select: picking another agency replaces the first.
+    await user.selectOptions(
+      screen.getByRole('combobox', {name: 'Filter by agency'}),
+      'bart',
+    );
+    await waitFor(() => expect(window.location.search).toBe('?agency=bart'));
+
+    await user.selectOptions(
+      screen.getByRole('combobox', {name: 'Filter by agency'}),
+      'ALL',
+    );
+    await waitFor(() => expect(window.location.search).toBe(''));
+  });
+
+  it('lists all canonical regions inside the Region select', async () => {
     const allRegions = Object.fromEntries(
       REGIONS.map((reg) => [
         reg.id,
@@ -394,14 +419,17 @@ describe('ExploreDirectory', () => {
       ...makeClientIndex(),
       regions: allRegions,
     });
-    const user = userEvent.setup();
     renderDirectory();
     await waitFor(() => expect(loadClientSiteIndex).toHaveBeenCalled());
 
-    expect(screen.queryByRole('group', {name: 'Filter by region'})).toBeNull();
-    await user.click(screen.getByRole('button', {name: /^Region\b/}));
-    const menu = screen.getByRole('group', {name: 'Region options'});
-    expect(within(menu).getAllByRole('checkbox')).toHaveLength(REGIONS.length);
+    const regionSelect = screen.getByRole('combobox', {
+      name: 'Filter by region',
+    });
+    for (const reg of REGIONS) {
+      expect(
+        within(regionSelect).getByRole('option', {name: reg.label}),
+      ).toBeTruthy();
+    }
   });
 
   it('removes the sort from the URL when going back to Busiest', async () => {
