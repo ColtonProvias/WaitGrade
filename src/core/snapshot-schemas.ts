@@ -1,5 +1,5 @@
 import {z} from 'zod/mini';
-import type {EntityIndex, SiteIndex} from './types.js';
+import type {DisplayGrade, EntityIndex, SiteIndex} from './types.js';
 
 const nonEmptyString = z.string().check(z.minLength(1));
 
@@ -228,3 +228,37 @@ export const locationPageSchema = z.object({
   serviceList: z.array(z.string()),
   stations: z.array(z.unknown()),
 });
+
+const DISPLAY_GRADES = [
+  'A',
+  'B',
+  'C',
+  'D',
+  'F',
+  '—',
+] as const satisfies readonly DisplayGrade[];
+
+const archiveGradesSchema = z.object({
+  hubsWd: z.enum(DISPLAY_GRADES),
+  hubsWe: z.enum(DISPLAY_GRADES),
+  floorWd: z.enum(DISPLAY_GRADES),
+  floorWe: z.enum(DISPLAY_GRADES),
+});
+
+/** `zod/mini` schema for the monthly `v1/archive/<YYYY-MM>/summary.json`. */
+export const archiveSummarySchema = z.object({
+  schemaVersion: z.literal(1),
+  month: z.string().check(z.regex(/^\d{4}-(0[1-9]|1[0-2])$/)),
+  generatedAt: z.string(),
+  agencies: z.record(
+    z.string(),
+    z.object({
+      name: z.string(),
+      grades: archiveGradesSchema,
+      lines: z.record(z.string(), archiveGradesSchema),
+    }),
+  ),
+});
+
+/** Parsed monthly archive summary. */
+export type ArchiveSummary = z.infer<typeof archiveSummarySchema>;
