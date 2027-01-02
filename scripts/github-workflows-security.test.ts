@@ -332,7 +332,7 @@ describe('.github workflows and composite actions security hardening', () => {
       ciYml.indexOf('  report-deploy-failure:'),
     );
     expect(deploySection).toContain(
-      'needs: [build-data, verify, visual, a11y]',
+      'needs: [build-data, verify, rendering, a11y]',
     );
     expect(deploySection).toContain("github.ref == 'refs/heads/main'");
     expect(deploySection).toContain(
@@ -418,7 +418,9 @@ describe('.github workflows and composite actions security hardening', () => {
     expect(yml).toContain(
       "Verify (CUE, Cap'n Proto, Rust/WASM, Lint, Typecheck, Build & E2E)",
     );
-    expect(yml).toContain('Visual Diff (Components & Pages, 4 Viewports)');
+    expect(yml).toContain(
+      'Structural Rendering Checks (Themes, Overflow, 2 Viewports)',
+    );
   });
 
   it('wraps CUE-invoking npm scripts in nix develop and installs Nix in their jobs', () => {
