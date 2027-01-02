@@ -113,7 +113,7 @@
     "stylelint-config-standard": "^41.1.0",
     "stylelint-order": "^9.0.0",
     "tsx": "^4.23.16",
-    "typescript": "^6.0.3",
+    "typescript": "^7.1.2",
     "typescript-eslint": "^8.77.0",
     "vite": "^8.4.6",
     "vitest": "^5.1.2",
