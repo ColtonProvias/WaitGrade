@@ -209,10 +209,14 @@ authoritative sources, and verification workflow for contributors and agents.
   `/methodology` prerendering expects BART data rather than `syn-*` feeds, and
   `WAITGRADE_FIXTURE_SNAPSHOTS=1` is strictly for isolated visual/a11y fixture
   fallbacks.
-- **PR CI vs. `main` gap:** Synthetic PR CI skips live multi-feed
-  consolidation, `name:` station overrides, 1-page Letter PDF sizing, and 320px
-  `/near` live layouts — verify these explicitly when touching related paths.
-  Golden GTFS compiler snapshots use `insta` in `tools/gtfs-compiler/tests/`.
+- **Merge queue hard gate:** PR CI runs synthetic fixtures for fast iteration,
+  but `main` is protected: merging requires the `verify` aggregate check to pass
+  on the `merge_group` queue run, which re-validates against the latest `main`
+  and live R2 snapshots — live multi-feed consolidation, `name:` station
+  overrides, 1-page Letter PDF sizing, and 320px `/near` live layouts included.
+  If CI tooling itself breaks and blocks its own fix PR, temporarily disable
+  branch protection, merge, and re-enable. Golden GTFS compiler snapshots use
+  `insta` in `tools/gtfs-compiler/tests/`.
 - **Rendering checks:** `npm run test:rendering` (CI stage `rendering`) asserts
   structural rendering properties — key-element visibility, no horizontal
   overflow at 320/390/1440 widths, light/dark theme application, and distinct

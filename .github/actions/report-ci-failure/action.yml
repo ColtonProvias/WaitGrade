@@ -1,5 +1,5 @@
 name: Report CI failure issue
-description: Opens, updates, or closes a rolling P0 ci-failure GitHub issue.
+description: Opens, updates, or closes a rolling ci-failure GitHub issue with P0/P1 severity.
 
 inputs:
   gh-token:
@@ -44,17 +44,24 @@ runs:
         set -euo pipefail
         gh label create "ci-failure" --repo "${REPO_NAME}" --color "d73a4a" --description "Automated CI failure" --force
         gh label create "P0" --repo "${REPO_NAME}" --color "b60205" --description "Critical production outage or broken main" --force
+        gh label create "P1" --repo "${REPO_NAME}" --color "d93f0b" --description "Priority 1 — core milestone work" --force
         gh label create "bug" --repo "${REPO_NAME}" --color "d73a4a" --description "Something isn't working" --force
 
         ISSUE="$(gh issue list --repo "${REPO_NAME}" --label "ci-failure" --state open --limit 100 --json number,title | jq -r --arg title "${ISSUE_TITLE}" 'map(select(.title == $title)) | .[0].number // empty')"
 
         if [ -n "${FAILED_JOBS}" ]; then
+          # Production deploy failures are outages (P0); other CI stage failures
+          # leave production serving the last good deploy, so they are P1.
+          SEVERITY="P1"
+          case "${FAILED_JOBS}" in
+            *deploy*) SEVERITY="P0" ;;
+          esac
           BODY="Run failed on \`${COMMIT_SHA}\` (${REF_NAME}) in job(s) \`${FAILED_JOBS}\`: ${RUN_URL}"
           if [ -n "${ISSUE}" ]; then
-            gh issue edit "${ISSUE}" --repo "${REPO_NAME}" --add-label "P0,bug"
+            gh issue edit "${ISSUE}" --repo "${REPO_NAME}" --add-label "${SEVERITY},bug"
             gh issue comment "${ISSUE}" --repo "${REPO_NAME}" --body "${BODY}"
           else
-            gh issue create --repo "${REPO_NAME}" --title "${ISSUE_TITLE}" --label "ci-failure" --label "P0" --label "bug" --body "${BODY}"
+            gh issue create --repo "${REPO_NAME}" --title "${ISSUE_TITLE}" --label "ci-failure" --label "${SEVERITY}" --label "bug" --body "${BODY}"
           fi
         elif [ "${RECOVERED}" = "true" ] && [ -n "${ISSUE}" ]; then
           gh issue close "${ISSUE}" --repo "${REPO_NAME}" --comment "Recovered on \`${COMMIT_SHA}\`: ${RUN_URL}"

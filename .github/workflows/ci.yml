@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  merge_group:
   workflow_dispatch:
     inputs:
       force_prune_r2:
@@ -40,9 +41,9 @@ jobs:
         run: npm run verify -- --only lint-web
 
       - name: Block file-size cap regressions and legacy tests/ edits vs base branch
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
         run: |
           git fetch --no-tags --depth=1 origin "$BASE_SHA"
           npm run lint:sizes -- --base-ref FETCH_HEAD
@@ -183,10 +184,10 @@ jobs:
           fi
           npm run publish:r2 -- --dry-run
 
-      - name: Check changed feed configs on pull request
-        if: github.event_name == 'pull_request'
+      - name: Check changed feed configs against base branch
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
         run: |
           git fetch --no-tags --depth=1 origin "$BASE_SHA"
           nix develop path:./nix -c npm run ci:check-changed-feeds -- --base-sha "$BASE_SHA"
@@ -421,24 +422,24 @@ jobs:
         uses: ./.github/actions/setup-nix
 
       - name: Check whether incremental coverage is needed
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
         id: coverage_gate
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
         run: |
           git fetch --no-tags --depth=1 origin "$BASE_SHA"
           npm run ci:check-coverage -- --base-ref FETCH_HEAD --check-needed
 
       - name: Run Vitest unit, CUE, WASM, sync & shard suites
-        if: github.event_name != 'pull_request' || steps.coverage_gate.outputs.coverage_needed != 'true'
+        if: (github.event_name != 'pull_request' && github.event_name != 'merge_group') || steps.coverage_gate.outputs.coverage_needed != 'true'
         run: nix develop path:./nix -c npm run verify -- --only unit
 
       - name: Run Vitest unit suites with coverage
-        if: github.event_name == 'pull_request' && steps.coverage_gate.outputs.coverage_needed == 'true'
+        if: (github.event_name == 'pull_request' || github.event_name == 'merge_group') && steps.coverage_gate.outputs.coverage_needed == 'true'
         run: nix develop path:./nix -c npm run test:coverage
 
       - name: Check incremental TypeScript coverage (>= 80% min, 90% target)
-        if: github.event_name == 'pull_request' && steps.coverage_gate.outputs.coverage_needed == 'true'
+        if: (github.event_name == 'pull_request' || github.event_name == 'merge_group') && steps.coverage_gate.outputs.coverage_needed == 'true'
         run: npm run ci:check-coverage -- --base-ref FETCH_HEAD
 
   e2e:
@@ -492,7 +493,7 @@ jobs:
 
   verify:
     name: Verify (CUE, Cap'n Proto, Rust/WASM, Lint, Typecheck, Build & E2E)
-    needs: [lint, build-data, rust-test, unit-test, e2e, a11y]
+    needs: [lint, build-data, rust-test, unit-test, e2e, a11y, rendering]
     if: always()
     runs-on: ubuntu-latest
 
@@ -505,6 +506,7 @@ jobs:
           UNIT_TEST_RESULT: ${{ needs.unit-test.result }}
           E2E_RESULT: ${{ needs.e2e.result }}
           A11Y_RESULT: ${{ needs.a11y.result }}
+          RENDERING_RESULT: ${{ needs.rendering.result }}
         run: |
           RESULTS=(
             "lint=${LINT_RESULT}"
@@ -513,6 +515,7 @@ jobs:
             "unit-test=${UNIT_TEST_RESULT}"
             "e2e=${E2E_RESULT}"
             "a11y=${A11Y_RESULT}"
+            "rendering=${RENDERING_RESULT}"
           )
           FAILED=0
           for entry in "${RESULTS[@]}"; do
@@ -591,9 +594,9 @@ jobs:
           smoke-mode: full
 
   report-deploy-failure:
-    name: Update or Close Rolling Production Deploy Failure Issue
+    name: Update or Close Rolling Main CI Failure Issue
     needs: [build-data, verify, rendering, a11y, deploy]
-    if: always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && (needs.build-data.result == 'failure' || needs.verify.result == 'failure' || needs.rendering.result == 'failure' || needs.a11y.result == 'failure' || needs.deploy.result == 'failure' || needs.deploy.result == 'success')
+    if: always() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (needs.build-data.result == 'failure' || needs.verify.result == 'failure' || needs.rendering.result == 'failure' || needs.a11y.result == 'failure' || needs.deploy.result == 'failure' || needs.deploy.result == 'success')
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -628,7 +631,7 @@ jobs:
         uses: ./.github/actions/report-ci-failure
         with:
           gh-token: ${{ github.token }}
-          issue-title: '[CI] Production deploy failing on main'
+          issue-title: '[CI] Main branch CI failing'
           failed-jobs: ${{ steps.summary.outputs.failed_jobs }}
           recovered: ${{ needs.deploy.result == 'success' }}
           commit-sha: ${{ github.sha }}

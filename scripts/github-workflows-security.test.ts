@@ -323,9 +323,10 @@ describe('.github workflows and composite actions security hardening', () => {
       ciYml.indexOf('  deploy:'),
     );
     expect(verifySection).toContain(
-      'needs: [lint, build-data, rust-test, unit-test, e2e, a11y]',
+      'needs: [lint, build-data, rust-test, unit-test, e2e, a11y, rendering]',
     );
     expect(verifySection).toContain('a11y=${A11Y_RESULT}');
+    expect(verifySection).toContain('rendering=${RENDERING_RESULT}');
 
     const deploySection = ciYml.slice(
       ciYml.indexOf('  deploy:'),
@@ -351,7 +352,7 @@ describe('.github workflows and composite actions security hardening', () => {
     expect(reportSection).toMatch(/issues:\s*write/);
     expect(reportSection).toContain('./.github/actions/report-ci-failure');
     expect(reportSection).toContain(
-      "issue-title: '[CI] Production deploy failing on main'",
+      "issue-title: '[CI] Main branch CI failing'",
     );
   });
 
@@ -396,9 +397,30 @@ describe('.github workflows and composite actions security hardening', () => {
     );
     expect(reportAction).toContain('gh label create "ci-failure"');
     expect(reportAction).toContain('gh label create "P0"');
+    expect(reportAction).toContain('gh label create "P1"');
     expect(reportAction).toContain('gh label create "bug"');
-    expect(reportAction).toContain('--label "P0"');
+    expect(reportAction).toContain('SEVERITY="P1"');
+    expect(reportAction).toContain('*deploy*) SEVERITY="P0"');
+    expect(reportAction).toContain('--add-label "${SEVERITY},bug"');
+    expect(reportAction).toContain('--label "${SEVERITY}"');
     expect(reportAction).toContain('--label "bug"');
+  });
+
+  it('wires merge_group queue runs with live data, base-diff checks, and no deploy reporting', () => {
+    const ciYml = readFileSync(join(WORKFLOWS_DIR, 'ci.yml'), 'utf-8');
+    expect(ciYml).toMatch(/^ {2}merge_group:\s*$/m);
+    expect(ciYml).toContain('github.event.merge_group.base_sha');
+    expect(ciYml).toContain(
+      "if: github.event_name == 'pull_request' || github.event_name == 'merge_group'",
+    );
+
+    const reportSection = ciYml.slice(
+      ciYml.indexOf('  report-deploy-failure:'),
+    );
+    expect(reportSection).toContain(
+      "(github.event_name == 'push' || github.event_name == 'workflow_dispatch')",
+    );
+    expect(reportSection).not.toContain('merge_group');
   });
 
   it('contains zero inline node -e scripts across all workflows', () => {
