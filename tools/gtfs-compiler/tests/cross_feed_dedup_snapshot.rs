@@ -9,6 +9,70 @@ use serde_json::Value;
 
 use gtfs_compiler::cross_feed_dedup::normalize_station_name_for_cross_feed;
 
+const EUROPEAN_CROSS_BORDER_REGIONS: &[&str] = &["switzerland", "france", "germany"];
+const RAIL_ELIGIBLE_MODES: &[&str] = &["RAIL", "HSR", "METRO", "LRT"];
+
+fn is_european_rail_station(station: &Value) -> bool {
+    let in_region = station["region"]
+        .as_str()
+        .is_some_and(|region| EUROPEAN_CROSS_BORDER_REGIONS.contains(&region));
+    let has_rail_mode = station["modes"].as_array().is_some_and(|modes| {
+        modes
+            .iter()
+            .filter_map(Value::as_str)
+            .any(|mode| RAIL_ELIGIBLE_MODES.contains(&mode))
+    });
+    in_region && has_rail_mode
+}
+
+fn find_european_rail_hub_matches<'a>(stations: &'a [Value], target: &str) -> Vec<&'a Value> {
+    let norm = normalize_station_name_for_cross_feed(target);
+    stations
+        .iter()
+        .filter(|station| {
+            is_european_rail_station(station)
+                && normalize_station_name_for_cross_feed(station["name"].as_str().unwrap_or(""))
+                    == norm
+        })
+        .collect()
+}
+
+fn format_station_matches(matches: &[&Value]) -> String {
+    matches
+        .iter()
+        .map(|station| {
+            let name = station["name"].as_str().unwrap_or("");
+            let slug = station["slug"].as_str().unwrap_or("");
+            let region = station["region"].as_str().unwrap_or("");
+            let city = station["city"].as_str().unwrap_or("");
+            let modes = station["modes"]
+                .as_array()
+                .map(|items| {
+                    items
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .collect::<Vec<_>>()
+                        .join(",")
+                })
+                .unwrap_or_default();
+            let feeds = station["feeds"]
+                .as_array()
+                .map(|items| {
+                    items
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .collect::<Vec<_>>()
+                        .join(",")
+                })
+                .unwrap_or_default();
+            format!(
+                "{name} (slug={slug}, region={region}, city={city}, modes=[{modes}], feeds=[{feeds}])"
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
 #[test]
 fn compiled_snapshot_deduplicates_european_cross_border_stations() {
     if std::env::var("WAITGRADE_SNAPSHOT_MODE").as_deref() == Ok("synthetic") {
@@ -28,13 +92,14 @@ fn compiled_snapshot_deduplicates_european_cross_border_stations() {
 
     let idx: Value = serde_json::from_str(&fs::read_to_string(&index_path).unwrap()).unwrap();
     let stations = idx["stations"].as_array().unwrap();
-    let zrh: Vec<&Value> = stations
-        .iter()
-        .filter(|s| {
-            normalize_station_name_for_cross_feed(s["name"].as_str().unwrap_or("")) == "zurich hb"
-        })
-        .collect();
-    assert_eq!(zrh.len(), 1);
+    let zrh = find_european_rail_hub_matches(stations, "Zürich HB");
+    assert_eq!(
+        zrh.len(),
+        1,
+        "expected single Zürich HB, found {}: {}",
+        zrh.len(),
+        format_station_matches(&zrh)
+    );
     assert_eq!(zrh[0]["code"], "CHZRH-HB");
     assert_eq!(zrh[0]["city"], "Zurich, Switzerland");
     assert_eq!(zrh[0]["region"], "switzerland");
@@ -59,14 +124,14 @@ fn compiled_snapshot_deduplicates_european_cross_border_stations() {
         "Lyon Part-Dieu",
         "Strasbourg",
     ] {
-        let norm = normalize_station_name_for_cross_feed(target);
-        let hits = stations
-            .iter()
-            .filter(|s| {
-                normalize_station_name_for_cross_feed(s["name"].as_str().unwrap_or("")) == norm
-            })
-            .count();
-        assert_eq!(hits, 1, "expected single {target}, found {hits}");
+        let hits = find_european_rail_hub_matches(stations, target);
+        assert_eq!(
+            hits.len(),
+            1,
+            "expected single {target}, found {}: {}",
+            hits.len(),
+            format_station_matches(&hits)
+        );
     }
 
     let v1_dir = repo_root.join("public/data/v1");
@@ -92,4 +157,106 @@ fn compiled_snapshot_deduplicates_european_cross_border_stations() {
         bucket_redirects >= 1,
         "expected retired duplicate UUID redirect for Zürich HB in v1/ids/*.json"
     );
+}
+
+#[test]
+fn ignores_non_rail_bus_stop_sharing_european_hub_name() {
+    let stations = vec![
+        serde_json::json!({
+            "name": "Genève",
+            "slug": "geneve-rail",
+            "region": "switzerland",
+            "city": "Geneva, Switzerland",
+            "modes": ["RAIL"],
+            "feeds": ["ch-sbb"],
+        }),
+        serde_json::json!({
+            "name": "Genève",
+            "slug": "geneve-bus",
+            "region": "france",
+            "city": "Paris, France",
+            "modes": ["BUS"],
+            "feeds": ["fr-idfm"],
+        }),
+    ];
+
+    let hits = find_european_rail_hub_matches(&stations, "Genève");
+
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0]["slug"], "geneve-rail");
+    assert_eq!(hits[0]["feeds"], serde_json::json!(["ch-sbb"]));
+}
+
+#[test]
+fn ignores_out_of_region_station_sharing_european_hub_name() {
+    let stations = vec![
+        serde_json::json!({
+            "name": "Genève",
+            "slug": "geneve-rail",
+            "region": "switzerland",
+            "city": "Geneva, Switzerland",
+            "modes": ["RAIL"],
+            "feeds": ["ch-sbb"],
+        }),
+        serde_json::json!({
+            "name": "Genève",
+            "slug": "geneve-mtl",
+            "region": "montreal",
+            "city": "Montreal, Canada",
+            "modes": ["METRO", "BUS"],
+            "feeds": ["stm"],
+        }),
+    ];
+
+    let hits = find_european_rail_hub_matches(&stations, "Genève");
+
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0]["slug"], "geneve-rail");
+    assert_eq!(hits[0]["region"], "switzerland");
+}
+
+#[test]
+fn detects_unmerged_cross_border_rail_duplicate() {
+    let stations = vec![
+        serde_json::json!({
+            "name": "Genève",
+            "slug": "geneve-ch",
+            "region": "switzerland",
+            "city": "Geneva, Switzerland",
+            "modes": ["RAIL"],
+            "feeds": ["ch-sbb"],
+        }),
+        serde_json::json!({
+            "name": "Genève",
+            "slug": "geneve-fr",
+            "region": "france",
+            "city": "Geneva, France",
+            "modes": ["HSR"],
+            "feeds": ["fr-sncf"],
+        }),
+    ];
+
+    let hits = find_european_rail_hub_matches(&stations, "Genève");
+
+    assert_eq!(hits.len(), 2);
+}
+
+#[test]
+fn format_station_matches_includes_station_diagnostics() {
+    let stations = [serde_json::json!({
+        "name": "Genève",
+        "slug": "geneve-ch",
+        "region": "switzerland",
+        "city": "Geneva, Switzerland",
+        "modes": ["RAIL", "HSR"],
+        "feeds": ["ch-sbb", "fr-sncf"],
+    })];
+    let refs: Vec<&Value> = stations.iter().collect();
+
+    let formatted = format_station_matches(&refs);
+
+    assert!(formatted.contains("Genève"));
+    assert!(formatted.contains("switzerland"));
+    assert!(formatted.contains("RAIL,HSR"));
+    assert!(formatted.contains("ch-sbb,fr-sncf"));
 }

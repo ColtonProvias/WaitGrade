@@ -79,7 +79,7 @@ export const VERIFY_STAGES: readonly VerifyStage[] = [
     fast: false,
     commands: [
       {cmd: 'npm', args: ['run', 'lint:rs']},
-      {cmd: 'cargo', args: ['test', '--workspace']},
+      {cmd: 'cargo', args: ['test', '--workspace', '--no-fail-fast']},
     ],
   },
   {
