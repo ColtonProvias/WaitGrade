@@ -255,8 +255,8 @@ jobs:
           path: src/core/wasm/waitgrade_wasm.wasm
           retention-days: 1
 
-  visual:
-    name: Visual Diff (Components & Pages, 4 Viewports)
+  rendering:
+    name: Structural Rendering Checks (Themes, Overflow, 2 Viewports)
     needs: [build-data]
     runs-on: ubuntu-latest
     env:
@@ -280,14 +280,14 @@ jobs:
         with:
           mode: node
 
-      - name: Run Playwright component & full-page visual diffs
-        run: npm run verify -- --only visual
+      - name: Run Playwright structural rendering checks
+        run: npm run verify -- --only rendering
 
-      - name: Upload Playwright visual diff report on failure
+      - name: Upload Playwright rendering report on failure
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: visual-diff-report
+          name: rendering-report
           path: |
             playwright-report
             test-results
@@ -528,7 +528,7 @@ jobs:
 
   deploy:
     name: Deploy to Cloudflare Workers
-    needs: [build-data, verify, visual, a11y]
+    needs: [build-data, verify, rendering, a11y]
     if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (needs.build-data.outputs.code_changed == 'true' || needs.build-data.outputs.reassemble_required == 'true')))
     runs-on: ubuntu-latest
     env:
@@ -592,8 +592,8 @@ jobs:
 
   report-deploy-failure:
     name: Update or Close Rolling Production Deploy Failure Issue
-    needs: [build-data, verify, visual, a11y, deploy]
-    if: always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && (needs.build-data.result == 'failure' || needs.verify.result == 'failure' || needs.visual.result == 'failure' || needs.a11y.result == 'failure' || needs.deploy.result == 'failure' || needs.deploy.result == 'success')
+    needs: [build-data, verify, rendering, a11y, deploy]
+    if: always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && (needs.build-data.result == 'failure' || needs.verify.result == 'failure' || needs.rendering.result == 'failure' || needs.a11y.result == 'failure' || needs.deploy.result == 'failure' || needs.deploy.result == 'success')
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -608,14 +608,14 @@ jobs:
         env:
           BUILD_DATA_RESULT: ${{ needs.build-data.result }}
           VERIFY_RESULT: ${{ needs.verify.result }}
-          VISUAL_RESULT: ${{ needs.visual.result }}
+          RENDERING_RESULT: ${{ needs.rendering.result }}
           A11Y_RESULT: ${{ needs.a11y.result }}
           DEPLOY_RESULT: ${{ needs.deploy.result }}
         run: |
           FAILED_JOBS=()
           if [ "${BUILD_DATA_RESULT}" = "failure" ]; then FAILED_JOBS+=("build-data"); fi
           if [ "${VERIFY_RESULT}" = "failure" ]; then FAILED_JOBS+=("verify"); fi
-          if [ "${VISUAL_RESULT}" = "failure" ]; then FAILED_JOBS+=("visual"); fi
+          if [ "${RENDERING_RESULT}" = "failure" ]; then FAILED_JOBS+=("rendering"); fi
           if [ "${A11Y_RESULT}" = "failure" ]; then FAILED_JOBS+=("a11y"); fi
           if [ "${DEPLOY_RESULT}" = "failure" ]; then FAILED_JOBS+=("deploy"); fi
           FAILED_LIST=""

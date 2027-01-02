@@ -136,11 +136,11 @@ authoritative sources, and verification workflow for contributors and agents.
 - Inspect symbols first (`rg`) and run the relevant linters before editing.
 - **Full & fast checks:** `npm run verify` (or `just verify`) runs all CI stages
   (`lint-web`, `lint-py`, `schemas`, `wasm-drift`, `fixture`, `rust`, `unit`,
-  `build-check`, `e2e`, `a11y`, `visual`) and supports `--only`, `--skip`,
+  `build-check`, `e2e`, `a11y`, `rendering`) and supports `--only`, `--skip`,
   `-k`/`--keep-going`, `--list`, and `--dry-run`. `npm run verify:fast` (or
   `just check`) runs **only** `lint-web`, `lint-py`, `schemas`, and `unit` — it
   skips `lint:rs`, `rust`, `wasm-drift`, `fixture`, `build-check`, `e2e`,
-  `a11y`, and `visual`, and fails fast without `-k`. When editing `.rs` files,
+  `a11y`, and `rendering`, and fails fast without `-k`. When editing `.rs` files,
   run `npm run lint:rs && npm run lint:sizes`. See `justfile` for individual
   recipes.
 - **Generated types & WASM:** Run `npm run cf-typegen` before standalone
@@ -171,26 +171,24 @@ authoritative sources, and verification workflow for contributors and agents.
   stray processes with
   `pgrep -fa '(^|/)(workerd|local-worker-server|visual-site-server)\b'`.
 
-## Testing, fixtures & visual/E2E
+## Testing, fixtures & rendering/E2E
 
 - **Test placement & frozen `tests/`:**
-  - Unit tests (including component screendiff tests) live next to and are named
-    similarly to the file under test (`foo.ts` → `foo.test.ts`, `Foo.tsx` →
+  - Unit tests live next to and are named similarly to the file under test
+    (`foo.ts` → `foo.test.ts`, `Foo.tsx` →
     `Foo.test.tsx`; under `src/pages/`, prefix with `_` or extract testable
     logic into `src/http/` or `src/data/` so Astro does not expose test files as
     routes).
-  - Integration tests (including full-page screendiff tests) may live in the
-    same directory as the files under test.
+  - Integration tests may live in the same directory as the files under test.
   - E2E and functional tests live under `e2e/` (`e2e/verify_site.py`,
-    `e2e/a11y.spec.ts`) and should cover real user journeys rather than acting
-    as site-wide change detectors.
+    `e2e/a11y.spec.ts`, `e2e/rendering.spec.ts`) and should cover real user
+    journeys rather than acting as site-wide change detectors.
   - Shared test helpers and fixtures live under `testing/`.
   - Legacy `tests/` is frozen (`npm run lint:test-placement`, enforced with
     `--base-ref FETCH_HEAD` in PR CI): adding or modifying files under `tests/`
-    is a violation (only deleting/moving files out of `tests/`, or updating
-    existing `tests/visual/__snapshots__/*.png` baselines, is allowed). When a
-    legacy test in `tests/` breaks or needs edits, move it next to the file
-    under test (or `testing/` for helpers).
+    is a violation (only deleting/moving files out of `tests/` is allowed).
+    When a legacy test in `tests/` breaks or needs edits, move it next to the
+    file under test (or `testing/` for helpers).
 - **Incremental TypeScript coverage:** Run `npm run test:coverage` to generate
   `coverage/lcov.info` and `npm run ci:check-coverage -- --base-ref FETCH_HEAD`
   to check changed `src/` and `scripts/` TS/TSX lines (`>= 80%` minimum enforced
@@ -215,9 +213,12 @@ authoritative sources, and verification workflow for contributors and agents.
   consolidation, `name:` station overrides, 1-page Letter PDF sizing, and 320px
   `/near` live layouts — verify these explicitly when touching related paths.
   Golden GTFS compiler snapshots use `insta` in `tools/gtfs-compiler/tests/`.
-- **Visual snapshots:** Use `npm run test:visual:update:all` for copy or token
-  changes (`< 0.2%` pixel diffs are skipped by bare `--update-snapshots`), then
-  inspect `git diff --name-only` to revert unrelated subpixel drift.
+- **Rendering checks:** `npm run test:rendering` (CI stage `rendering`) asserts
+  structural rendering properties — key-element visibility, no horizontal
+  overflow at 320/390/1440 widths, light/dark theme application, and distinct
+  grade colors — against the deterministic fixture site built by
+  `scripts/visual-site-server.ts`. No image baselines, Docker, or OS-specific
+  regeneration.
 
 ## Code modularity
 

@@ -10,7 +10,6 @@ export default defineConfig({
       'target/**',
       'dist/**',
       '.cloudflare/**',
-      'tests/visual/**',
       'e2e/**',
       '**/*.spec.ts',
       '**/*.spec.tsx',

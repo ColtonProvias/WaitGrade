@@ -3,15 +3,14 @@
   "entry": [
     "cloudflare.config.ts",
     "scripts/generate-og-assets.ts",
-    "scripts/sync-region-meta.ts",
-    "testing/visual-harness/main.tsx"
+    "scripts/sync-region-meta.ts"
   ],
-  "ignore": ["testing/visual-harness/harness.css"],
   "ignoreExportsUsedInFile": true,
   "ignoreBinaries": ["cue", "ruff"],
   "ignoreDependencies": ["axe-core", "wrangler"],
   "ignoreIssues": {
     "src/**/*.astro": ["types"],
-    "src/data/edge-wasm-loader.ts": ["unresolved"]
+    "src/data/edge-wasm-loader.ts": ["unresolved"],
+    "tests/visual/fixtures.ts": ["exports"]
   }
 }

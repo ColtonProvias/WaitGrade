@@ -1,9 +1,8 @@
 /**
  * Enforces the zero-allowlist frozen-`tests/` touch-to-migrate policy.
  *
- * Legacy `tests/` only allows deletions/moves out of `tests/` and updates to
- * existing `tests/visual/__snapshots__/*.png` baselines. New or modified unit
- * and component tests belong next to the source file under test, E2E and
+ * Legacy `tests/` only allows deletions/moves out of `tests/`. New or modified
+ * unit and component tests belong next to the source file under test, E2E and
  * functional tests belong under `e2e/`, and shared test helpers belong under
  * `testing/`.
  */
@@ -12,8 +11,6 @@ import {execFileSync} from 'node:child_process';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {parseBaseRefArg} from './file-size-cap-ratchet.js';
-
-const VISUAL_SNAPSHOT_PNG_RE = /^tests\/visual\/__snapshots__\/.+\.png$/i;
 
 /** A single file status entry parsed from `git diff --name-status -z`. */
 export interface TestDirChange {
@@ -70,18 +67,10 @@ export function parseGitNameStatusZ(output: string): TestDirChange[] {
 
 /**
  * Returns `true` when a change inside legacy `tests/` is permitted: deletions
- * (including moves out of `tests/`) and in-place modifications to existing
- * visual snapshot PNG baselines.
+ * (including moves out of `tests/`).
  */
 export function isAllowedLegacyTestsChange(change: TestDirChange): boolean {
-  const normPath = normalizePath(change.path);
-  if (change.status === 'D') {
-    return true;
-  }
-  if (change.status === 'M' && VISUAL_SNAPSHOT_PNG_RE.test(normPath)) {
-    return true;
-  }
-  return false;
+  return change.status === 'D';
 }
 
 /**

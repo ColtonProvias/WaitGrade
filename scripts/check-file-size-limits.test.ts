@@ -36,7 +36,6 @@ describe('isTestFile', () => {
     expect(isTestFile('testing/visual-fixtures.test.tsx')).toBe(true);
     expect(isTestFile('scripts/foo.test.mjs')).toBe(true);
     expect(isTestFile('e2e/a11y.spec.ts')).toBe(true);
-    expect(isTestFile('tests/visual/components.visual.spec.ts')).toBe(true);
     expect(isTestFile('e2e/foo_test.py')).toBe(true);
     expect(isTestFile('scripts/bar_test.py')).toBe(true);
     expect(isTestFile('crates/waitgrade-core/tests/parity.rs')).toBe(true);
@@ -49,9 +48,8 @@ describe('isTestFile', () => {
     expect(isTestFile('e2e/verify_site.py')).toBe(false);
     expect(isTestFile('tests/e2e/verify_site.py')).toBe(false);
     expect(isTestFile('tests\\e2e\\verify_site.py')).toBe(false);
-    expect(isTestFile('testing/visual-harness/harness.css')).toBe(false);
+    expect(isTestFile('testing/ensure-wasm-global-setup.ts')).toBe(false);
     expect(isTestFile('tests/visual/fixtures.ts')).toBe(false);
-    expect(isTestFile('testing/visual-harness/main.tsx')).toBe(false);
     expect(isTestFile('src/core/spec-constants.ts')).toBe(false);
     expect(isTestFile('src/pages/spec.astro')).toBe(false);
     expect(isTestFile('scripts/build-synthetic-fixtures.ts')).toBe(false);
@@ -71,11 +69,10 @@ describe('getEslintLimit', () => {
     expect(getEslintLimit('tests/visual/fixtures.ts')).toBe(
       DEFAULT_ESLINT_MAX_LINES,
     );
-    expect(getEslintLimit('testing/visual-harness/main.tsx')).toBe(
+    expect(getEslintLimit('testing/trip-selection-fixtures.ts')).toBe(
       DEFAULT_ESLINT_MAX_LINES,
     );
     expect(getEslintLimit('e2e/a11y.spec.ts')).toBeNull();
-    expect(getEslintLimit('tests/visual/components.visual.spec.ts')).toBeNull();
     expect(getEslintLimit('src/core/foo.test.ts')).toBeNull();
     expect(getEslintLimit('tests/edge-routes.test.ts')).toBeNull();
     expect(getEslintLimit('testing/visual-fixtures.test.tsx')).toBeNull();
@@ -107,14 +104,11 @@ describe('getEslintLimit', () => {
 });
 
 describe('getNonEslintLimit', () => {
-  it('assigns default limits by language, including e2e Python and harness CSS', () => {
+  it('assigns default limits by language, including e2e Python and CSS', () => {
     expect(getNonEslintLimit('crates/waitgrade-core/src/raptor.rs')).toBe(
       DEFAULT_RUST_MAX_LINES,
     );
     expect(getNonEslintLimit('e2e/verify_site.py')).toBe(
-      DEFAULT_OTHER_MAX_LINES,
-    );
-    expect(getNonEslintLimit('testing/visual-harness/harness.css')).toBe(
       DEFAULT_OTHER_MAX_LINES,
     );
     expect(getNonEslintLimit('config/vet_test.sh')).toBe(

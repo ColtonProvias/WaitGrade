@@ -7,7 +7,7 @@ import {
   parseVerifyArgs,
   resolveSelectedStages,
   runVerifyWorkspace,
-} from '../scripts/verify-workspace.js';
+} from './verify-workspace.js';
 
 const REPO_ROOT = process.cwd();
 
@@ -30,13 +30,13 @@ describe('parseVerifyArgs', () => {
         '--only',
         'schemas',
         '--skip',
-        'visual',
+        'rendering',
         '-k',
         '--dry-run',
       ]),
     ).toEqual({
       only: ['unit', 'lint-web', 'schemas'],
-      skip: ['visual'],
+      skip: ['rendering'],
       fast: false,
       keepGoing: true,
       list: false,
@@ -209,10 +209,10 @@ describe('.github/workflows/ci.yml verify stage parity', () => {
       'e2e',
       'fixture',
       'lint-web',
+      'rendering',
       'rust',
       'schemas',
       'unit',
-      'visual',
       'wasm-drift',
     ]);
   });
