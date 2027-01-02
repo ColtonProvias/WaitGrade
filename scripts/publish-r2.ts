@@ -32,6 +32,11 @@ import {
   type PublishPhases,
 } from './publish-r2-registry.js';
 import {
+  archiveSummaryRelPath,
+  buildArchiveSummary,
+  writeArchiveSummaryFile,
+} from './archive-summary.js';
+import {
   DEFAULT_R2_MAX_ATTEMPTS,
   DEFAULT_R2_RETRY_DELAY_MS,
   DEFAULT_S3_CONCURRENCY,
@@ -328,6 +333,12 @@ async function main(): Promise<void> {
             `[publish-r2:dry-run] Would archive immutable registry backup -> r2://${R2_BUCKET_NAME}/v1/${backupRel}`,
           );
         }
+        const archive = buildArchiveSummary(dataRoot);
+        if (archive) {
+          console.log(
+            `[publish-r2:dry-run] Would write monthly archive summary -> r2://${R2_BUCKET_NAME}/v1/${archiveSummaryRelPath()} (agencies: ${Object.keys(archive.agencies).length})`,
+          );
+        }
         if (prunableDeletes.length > 0) {
           const sample = prunableDeletes.slice(0, 20).join(', ');
           console.log(
@@ -398,27 +409,34 @@ async function main(): Promise<void> {
       filesToUploadRel.includes(REGISTRY_BIN_REL_PATH) &&
       Boolean(filesMap[REGISTRY_BIN_REL_PATH]);
     const metaAbs = relToAbs.get(META_JSON_REL_PATH);
+    const archive = useRemote ? writeArchiveSummaryFile(dataRoot) : null;
 
     await executePublishPhases({
       filesToUploadRel,
       staleToDelete,
       concurrency,
-      beforePointerRollout: shouldBackupRegistry
-        ? async () => {
-            const registryAbs = relToAbs.get(REGISTRY_BIN_REL_PATH);
-            const registryEntry = filesMap[REGISTRY_BIN_REL_PATH];
-            if (!registryAbs || !registryEntry) {
-              throw new Error(
-                `Missing local registry file for backup: ${REGISTRY_BIN_REL_PATH}`,
-              );
-            }
-            const backupRel = buildRegistryBackupRelPath(registryEntry.sha256);
-            await putObject(registryAbs, backupRel);
-            console.log(
-              `[publish-r2:remote] Archived immutable registry backup -> r2://${R2_BUCKET_NAME}/v1/${backupRel}`,
+      beforePointerRollout: async () => {
+        if (shouldBackupRegistry) {
+          const registryAbs = relToAbs.get(REGISTRY_BIN_REL_PATH);
+          const registryEntry = filesMap[REGISTRY_BIN_REL_PATH];
+          if (!registryAbs || !registryEntry) {
+            throw new Error(
+              `Missing local registry file for backup: ${REGISTRY_BIN_REL_PATH}`,
             );
           }
-        : undefined,
+          const backupRel = buildRegistryBackupRelPath(registryEntry.sha256);
+          await putObject(registryAbs, backupRel);
+          console.log(
+            `[publish-r2:remote] Archived immutable registry backup -> r2://${R2_BUCKET_NAME}/v1/${backupRel}`,
+          );
+        }
+        if (archive) {
+          await putObject(archive.abs, archive.rel);
+          console.log(
+            `[publish-r2:remote] Wrote monthly archive summary (agencies: ${archive.agencyCount}) -> r2://${R2_BUCKET_NAME}/v1/${archive.rel}`,
+          );
+        }
+      },
       uploadFile: async (rel) => {
         const abs = relToAbs.get(rel);
         if (!abs) {

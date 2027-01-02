@@ -20,6 +20,8 @@ export const MAX_META_JSON_BYTES = META_MAX_BYTES;
 
 /** Relative prefix under `v1/` reserved for immutable registry backups (never pruned). */
 export const REGISTRY_HISTORY_PREFIX = 'registry-history/';
+/** R2 prefix for the monthly `archive/<YYYY-MM>/summary.json` snapshots (#138). */
+export const ARCHIVE_PREFIX = 'archive/';
 
 /** Pointer manifest paths uploaded in Phase 2 after data files are present. */
 export const POINTER_FILE_PATHS = new Set([
@@ -52,12 +54,15 @@ export function compareCodeUnits(a: string, b: string): number {
 }
 
 /**
- * Returns `true` when `relPath` lives under an immutable protected R2 prefix
- * (`registry-history/`) that Phase 3 stale-object pruning must never delete.
+ * Returns `true` when `relPath` lives under a protected R2 prefix (`registry-history/`
+ * or `archive/`) that Phase 3 stale-object pruning must never delete.
  */
 export function isProtectedR2Path(relPath: string): boolean {
   const normalized = relPath.replace(/\\/g, '/').replace(/^\/+/, '');
-  return normalized.startsWith(REGISTRY_HISTORY_PREFIX);
+  return (
+    normalized.startsWith(REGISTRY_HISTORY_PREFIX) ||
+    normalized.startsWith(ARCHIVE_PREFIX)
+  );
 }
 
 /**
