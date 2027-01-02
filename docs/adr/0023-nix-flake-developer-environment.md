@@ -1,6 +1,6 @@
 # 0023. Nix Flake Developer Environment
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-30
 
 TL;DR:
@@ -38,11 +38,13 @@ TL;DR:
 - Dependabot updates flake inputs (`nix` ecosystem) and the Dev Container
   feature (`devcontainers` ecosystem); nixpkgs tracks `nixpkgs-unstable` and
   Dependabot advances it weekly.
-- Node.js from nixpkgs `nodejs_22`, a deliberate major pin matching CI.
+- Node.js from nixpkgs `nodejs`; `flake.lock` defines the exact version. CI
+  mirrors the Node major in `setup-node-deps`, guarded by a parity check in
+  the lint job.
 - CUE from nixpkgs, removing the tarball + SHA-256 dance from CI.
 - `capnp` from nixpkgs, removing the unpinned `apt` install.
 - ruff, `cargo-deny`, and `cargo-machete` from nixpkgs.
-- Python 3.12 with a pip venv for `playwright==1.66.1`.
+- Python from nixpkgs `python3` with a pip venv for `playwright==1.66.1`.
 - `just`, actionlint, `git`, and `jq` from nixpkgs.
 - Temporary: flake lives in `nix/` and is used as `path:./nix` until a Nix
   release includes NixOS/nix#16997 (sha256 repo support); then move it to
@@ -61,6 +63,9 @@ TL;DR:
 - Rust stays on `setup-rust` with the toolchain channel read from
   `rust-toolchain.toml`; Node + npm stay on `setup-node-deps`; Playwright
   stays on `setup-playwright`.
+- A parity check in the lint job asserts the devshell's Node major (via the
+  flake) matches the `setup-node-deps` pin; a lock bump that changes the
+  major fails CI until the mirror is bumped deliberately.
 - Existing Actions security rules still apply: 40-char SHA-pinned `uses:`,
   `permissions: { contents: read }`, and `${{ ... }}` bound via `env:`.
 

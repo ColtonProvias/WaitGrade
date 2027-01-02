@@ -41,15 +41,15 @@
             packages = [
               # rustup reads rust-toolchain.toml at the repo root automatically.
               pkgs.rustup
-              # Deliberate major pin matching CI; nixpkgs updates minor/patch.
-              pkgs.nodejs_22
+              # Version from nixpkgs default; flake.lock pins the exact version.
+              pkgs.nodejs
               pkgs.cue
               pkgs.capnproto
               pkgs.ruff
               pkgs.cargo-deny
               pkgs.cargo-machete
               # Python Playwright comes from the pip venv (setup-playwright).
-              pkgs.python312
+              pkgs.python3
               pkgs.just
               pkgs.actionlint
               pkgs.git
