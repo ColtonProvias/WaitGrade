@@ -75,7 +75,7 @@ decision record. Three supported paths:
 Local checks run inside `nix develop path:./nix` (or with the tools installed
 manually): Node.js, Rust with the `wasm32-unknown-unknown` target
 (`rust-toolchain.toml`), Cap'n Proto (`capnp`), CUE (`cue`), `ruff`,
-`cargo-deny`, and `cargo-machete` all come from the flake. The visual and
+`cargo-deny`, and `cargo-machete` all come from the flake. The rendering and
 accessibility suites need Playwright's Chromium for the installed
 `@playwright/test` (`npx playwright install chromium`, which also installs the
 headless shell). `npm run verify:e2e` uses Python Playwright with its own
